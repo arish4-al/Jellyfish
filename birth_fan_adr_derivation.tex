@@ -1,0 +1,2120 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{pdflscape}
+\usepackage{hyperref}
+
+\title{Mechanistic Birth-Fan Model as an Advection--Diffusion--Reaction Problem}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Goal and biological interpretation}
+
+We model hidden progenitors in a two-dimensional animal-shaped disk and connect them to observed
+``birth'' or first-detection events. The central biological assumption is:
+\begin{quote}
+hidden progenitors are produced at anatomical sources, transported through the tissue, and become
+visible neurons through a maturation/detection process.
+\end{quote}
+Thus the observed birth fan is not itself a new transport equation. It is the observable flux from
+the hidden progenitor compartment into the detected compartment. Ablation removes detected neurons
+but leaves hidden progenitors in place; regeneration is therefore a joint elevation of source and
+inward drift acting on that surviving pool (Section~\ref{sec:regeneration}).
+
+Three empirical observations in the homeostasis animal motivate the extensions in
+Sections~\ref{sec:growth}--\ref{sec:bimodal}, beyond the pure steady-state picture of
+Section~\ref{sec:homeostasis}:
+\begin{enumerate}
+\item the ``homeostasis'' animal is still slowly growing, so it is better described as a
+slow-growth quasi-steady state (with a lower source than regeneration) that requires an explicit
+death term, rather than a strict steady state;
+\item observed-cell deaths are concentrated near the mouth, and an exponential-hazard fit favors a
+removal rate that increases with local density and with cell age and decreases with radius from the
+mouth;
+\item the homeostatic radial profile of observed neurons is softly bimodal in distance from the
+mouth.
+\end{enumerate}
+
+\paragraph{Boundary-condition caveat.}
+Several Green's functions used below are infinite-domain or local kernels.
+Section~\ref{sec:bimodal-mouth} constructs a
+formal finite-interval kernel for the flat observed-cell problem by matching fundamental solutions to
+both no-flux boundaries and the death-zone interface, and
+Section~\ref{sec:half-line-green} constructs the reflecting-rim kernel for the flat progenitor
+problem in closed form. The latter shows that the rim boundary correction is separable and decays
+inward at exactly the rate of the rim background, so it renormalizes that background's amplitude but
+displaces the progenitor maximum only by an amount exponentially small in the distance of the source
+from the rim (a suppression of $\approx10^{-4}$ for the parameters used here); the flat progenitor
+caveat is therefore resolved, and Figure~1 now evaluates both flat kernels with their no-flux
+boundaries imposed. A closed-form finite-boundary kernel is still lacking for the curvature-corrected
+variable-coefficient problem; where that problem is needed quantitatively
+(Section~\ref{sec:bimodal-fit}) it is solved numerically with its no-flux boundaries imposed exactly,
+and elsewhere its analytic results should be read as interior approximations. The general
+lesson from the flat case is that boundary corrections leave peak \emph{locations} essentially
+untouched while changing the profile near the boundaries at $O(1)$.
+
+Let
+\[
+\Omega=\{\bm{r}\in\mathbb{R}^2:\ |\bm{r}|\le R\}
+\]
+be the disk. Let
+\[
+P(\bm{r},t)
+\]
+denote hidden progenitor density, and let
+\[
+\lambda(\bm{r},t)
+\]
+denote the observed birth intensity, in units events per area per time.
+
+\section{Full two-dimensional model in the disk}
+
+The hidden progenitor density satisfies an advection--diffusion--reaction equation
+\begin{equation}
+\frac{\partial P}{\partial t}
+=
+-\nabla\cdot(\bm{v}_P P)
++D_P\Delta P
++b(\bm{r},t)
+-c_{\rm diff}(\bm{r},t)P.
+\label{eq:full-pde}
+\end{equation}
+Let
+\[
+N(\bm{r},t)
+\]
+denote the density of observed mature cells. A corresponding observed-cell equation is
+\begin{equation}
+\frac{\partial N}{\partial t}
+=
+-\nabla\cdot(\bm{v}_N N)
++D_N\Delta N
++c_{\rm diff}(\bm{r},t)P
+-m(\bm{r},t)N.
+\label{eq:observed-pde}
+\end{equation}
+Here:
+\begin{itemize}
+\item $\bm{v}_P(\bm{r},t)$ is the hidden-progenitor drift field.
+\item $D_P$ is the hidden-progenitor diffusion coefficient.
+\item $b(\bm{r},t)$ is the anatomical production source (birth rate).
+\item $c_{\rm diff}(\bm{r},t)$ is the maturation/detection hazard.
+\item $\bm{v}_N(\bm{r},t)$ and $D_N$ are the observed-neuron drift field and diffusion coefficient.
+\item $m(\bm{r},t)$ is the observed-neuron death/removal hazard.
+\end{itemize}
+
+For point-like anatomical sources,
+\begin{equation}
+b(\bm{r},t)
+=
+\sum_s S_s(t)\delta(\bm{r}-\bm{r}_s),
+\label{eq:point-sources}
+\end{equation}
+where the index $s$ can include boundary bulbs and interior gonads.
+
+The observed birth intensity is
+\begin{equation}
+\lambda(\bm{r},t)=c_{\rm diff}(\bm{r},t)P(\bm{r},t).
+\label{eq:lambda}
+\end{equation}
+
+\subsection{Boundary condition}
+
+Away from explicit boundary source injection, the outer disk boundary is reflecting/no-flux:
+\begin{align}
+\left(\bm{v}_P P-D_P\nabla P\right)\cdot\hat{\bm{n}}=0,
+\qquad |\bm{r}|=R,\\
+\left(\bm{v}_N N-D_N\nabla N\right)\cdot\hat{\bm{n}}=0,
+\qquad |\bm{r}|=R.
+\label{eq:noflux}
+\end{align}
+If the bulbs are represented as boundary injection sites, one may equivalently write the source as
+an imposed inward flux at those boundary locations. In the reduced one-dimensional derivations
+below, this is represented by a source at the boundary coordinate $y=0$.
+
+\section{Reduction to a radial one-dimensional model}
+
+Assume radial symmetry after averaging over angle, and let
+\[
+r=|\bm{r}|
+\]
+be the scalar radius. Let hidden progenitors drift inward with speed $v_P>0$, so that
+\[
+v_r=-v_P.
+\]
+The radially symmetric advection--diffusion--reaction equation is
+\begin{equation}
+\frac{\partial P}{\partial t}
+=
+-\frac{1}{r}\frac{\partial}{\partial r}\left(r v_r P\right)
++D_P\left(
+\frac{\partial^2 P}{\partial r^2}
++\frac{1}{r}\frac{\partial P}{\partial r}
+\right)
+-c_{\rm diff}P
++S(t)\delta(r-R),
+\label{eq:radial-r}
+\end{equation}
+where, for this derivation, $c_{\rm diff}$ is taken constant.
+
+Substituting $v_r=-v_P$ gives
+\begin{align}
+-\frac{1}{r}\frac{\partial}{\partial r}\left(r v_r P\right)
+&=
+-\frac{1}{r}\frac{\partial}{\partial r}\left(-v_P r P\right)\\
+&=
+v_P\frac{\partial P}{\partial r}+\frac{v_P}{r}P.
+\end{align}
+Therefore
+\begin{equation}
+\frac{\partial P}{\partial t}
+=
+D_P\frac{\partial^2 P}{\partial r^2}
++\left(v_P+\frac{D_P}{r}\right)\frac{\partial P}{\partial r}
++\left(\frac{v_P}{r}-c_{\rm diff}\right)P
++S(t)\delta(r-R).
+\label{eq:radial-r-expanded}
+\end{equation}
+
+Now define inward distance from the boundary
+\begin{equation}
+y=R-r.
+\end{equation}
+Then
+\[
+r=R-y,\qquad
+\frac{\partial}{\partial r}=-\frac{\partial}{\partial y},\qquad
+\frac{\partial^2}{\partial r^2}=\frac{\partial^2}{\partial y^2}.
+\]
+Equation~\eqref{eq:radial-r-expanded} becomes
+\begin{equation}
+\frac{\partial P}{\partial t}
+=
+D_P\frac{\partial^2 P}{\partial y^2}
+-\left(v_P+\frac{D_P}{R-y}\right)\frac{\partial P}{\partial y}
++\left(\frac{v_P}{R-y}-c_{\rm diff}\right)P
++S(t)\delta(y).
+\label{eq:curv-pde}
+\end{equation}
+This is the curvature-corrected one-dimensional radial approximation.
+
+\subsection{Flat-boundary approximation}
+
+If the fan is close to the boundary and narrow relative to the disk,
+\[
+y\ll R,\qquad \sigma\ll R,
+\]
+then the curvature terms involving $(R-y)^{-1}$ are lower-order. Dropping them gives the flat
+one-dimensional approximation
+\begin{equation}
+\frac{\partial P}{\partial t}
+=
+D_P\frac{\partial^2 P}{\partial y^2}
+-v_P\frac{\partial P}{\partial y}
+-c_{\rm diff}P
++S(t)\delta(y).
+\label{eq:flat-pde}
+\end{equation}
+This is the local Cartesian approximation near the boundary. The particle It\^o process integrated
+by the fits is derived in Section~\ref{sec:ito}.
+
+\section{Homeostasis: steady state under constant source production}
+\label{sec:homeostasis}
+
+For the homeostasis animal, assume that the source production has been constant for a long time:
+\[
+S(t)=S_0.
+\]
+The hidden density is then at a steady state. Observed birth intensity is
+\[
+\lambda_{\rm ss}(y)=c_{\rm diff}\, P_{\rm ss}(y),
+\]
+or, with space-dependent maturation,
+\[
+\lambda_{\rm ss}(y)=c_{\rm diff}(y)P_{\rm ss}(y).
+\]
+
+\subsection{Flat approximation}
+
+From~\eqref{eq:flat-pde}, the steady equation away from the source $y=0$ is
+\begin{equation}
+0=D_P\frac{\partial^2 P}{\partial y^2}-v_P\frac{\partial P}{\partial y}-c_{\rm diff}P.
+\label{eq:flat-ss-ode}
+\end{equation}
+Try
+\[
+P_{\rm ss}(y)=A e^{-\gamma y}.
+\]
+Then
+\[
+\frac{\partial P}{\partial y}=-\gamma P,\qquad
+\frac{\partial^2 P}{\partial y^2}=\gamma^2 P.
+\]
+Substituting into~\eqref{eq:flat-ss-ode} gives
+\[
+0=D_P\gamma^2+v_P\gamma-c_{\rm diff}.
+\]
+Thus
+\begin{equation}
+\gamma_{\pm}
+=
+\frac{-v_P\pm\sqrt{v_P^2+4D_P c_{\rm diff}}}{2D_P}.
+\end{equation}
+The decaying branch has $\gamma>0$, so
+\begin{equation}
+\gamma
+=
+\frac{-v_P+\sqrt{v_P^2+4D_P c_{\rm diff}}}{2D_P}.
+\label{eq:gamma-flat}
+\end{equation}
+Hence
+\begin{equation}
+P_{\rm ss}(y)=Ae^{-\gamma y}.
+\label{eq:flat-ss}
+\end{equation}
+
+The amplitude $A$ is set by the boundary source strength. In a flux formulation, the
+inward flux at $y=0$ is
+\[
+J_y(0)=v_P P(0)-D_P\frac{\partial P}{\partial y}(0)=S_0.
+\]
+For $P=Ae^{-\gamma y}$,
+\[
+J_y(0)=A(v_P+D_P\gamma).
+\]
+Therefore
+\begin{equation}
+A
+=
+\frac{S_0}{v_P+D_P\gamma}.
+\label{eq:A-flat}
+\end{equation}
+The homeostatic observed birth intensity is then
+\begin{equation}
+\lambda_{\rm ss}(y)
+=
+c_{\rm diff}\,A e^{-\gamma y}.
+\end{equation}
+
+\subsection{Curvature-corrected approximation}
+
+From~\eqref{eq:curv-pde}, the steady equation away from the source is
+\begin{equation}
+0
+=
+D_P\frac{\partial^2 P}{\partial y^2}
+-\left(v_P+\frac{D_P}{R-y}\right)\frac{\partial P}{\partial y}
++\left(\frac{v_P}{R-y}-c_{\rm diff}\right)P.
+\label{eq:curv-ss-ode-y}
+\end{equation}
+Equivalently, in radius $r=R-y$,
+\begin{equation}
+0
+=
+D_P\frac{\partial^2 P}{\partial r^2}
++\left(v_P+\frac{D_P}{r}\right)\frac{\partial P}{\partial r}
++\left(\frac{v_P}{r}-c_{\rm diff}\right)P.
+\label{eq:curv-ss-ode-r}
+\end{equation}
+
+Unlike the flat case, this has variable coefficients. A local decay-rate approximation freezes the
+radius at $r_0=R-y_0$ and tries
+\[
+P(y)\sim e^{-\gamma(r_0)y}.
+\]
+Substitution into~\eqref{eq:curv-ss-ode-y} with $r=R-y\approx r_0$ gives
+\begin{equation}
+0
+=
+D_P\gamma^2
++\left(v_P+\frac{D_P}{r_0}\right)\gamma
++\left(\frac{v_P}{r_0}-c_{\rm diff}\right).
+\end{equation}
+Therefore
+\begin{equation}
+\gamma_{\pm}(r_0)
+=
+\frac{
+-\left(v_P+\frac{D_P}{r_0}\right)
+\pm
+\sqrt{
+\left(v_P-\frac{D_P}{r_0}\right)^2+4D_P c_{\rm diff}
+}
+}{2D_P}.
+\label{eq:gamma-curv-pm}
+\end{equation}
+The locally decaying branch is
+\begin{equation}
+\gamma_{\rm curv}(r_0)
+=
+\frac{
+-\left(v_P+\frac{D_P}{r_0}\right)
++
+\sqrt{
+\left(v_P-\frac{D_P}{r_0}\right)^2+4D_P c_{\rm diff}
+}
+}{2D_P}.
+\label{eq:gamma-curv}
+\end{equation}
+Thus the curvature-corrected steady state is approximately
+\begin{equation}
+P_{\rm ss}^{\rm curv}(y)
+\approx
+A_{\rm curv}
+\exp\left[
+-\int_0^y \gamma_{\rm curv}(R-s)\,ds
+\right].
+\label{eq:curv-wkb-ss}
+\end{equation}
+Near the boundary, $r_0\approx R$, this reduces to
+\begin{equation}
+P_{\rm ss}^{\rm curv}(y)
+\approx
+A_{\rm curv}
+e^{-\gamma_{\rm curv}(R)y}.
+\end{equation}
+Compared with the flat approximation, curvature generally makes the steady profile less purely
+exponential and can extend the inward tail through geometric focusing.
+
+\section{Regeneration after ablation: surviving progenitors and a joint $(S,v_P)$ step}
+\label{sec:regeneration}
+
+Ablation removes \emph{detected} (visible) neurons. It does not wipe the hidden progenitor
+compartment. Immediately after ablation the observed density $N$ is approximately empty, while the
+progenitor field $P$ is continuous:
+\begin{equation}
+P(y,t_0)=P_{\rm ss}^{(0)}(y),
+\qquad
+N(\bm{r},t_0)\approx 0.
+\end{equation}
+Every subsequent first-detection event is a $P\to N$ maturation, $\lambda=c_{\rm diff}P$, including
+maturation of progenitors that were already present at $t_0$. The particle simulation therefore
+carries the homeostatic cohort into the regeneration segment (legacy birth time $-1$) rather than
+reinitializing $P=0$.
+
+A source-only step is not enough to produce the observed fan. If only $S_0\to S_1$ while $v_P$ stays
+at its homeostatic value, two things happen. The surviving pool continues to mature with the old
+rim-heavy profile $P_{\rm ss}^{(0)}$, and newly injected progenitors crawl inward at the slow
+homeostatic speed. The resulting $\lambda(y,t)$ is a nearly stationary exponential background plus a
+weak, slow excess --- not a fast inward-moving birth front. Matching the fan therefore requires a
+\emph{joint} jump in source and inward drift,
+\begin{equation}
+\bigl(S(t),\,v_P(t)\bigr)
+=
+\begin{cases}
+(S_0,\,v_{P,0}), & t<t_0,\\
+(S_1,\,v_{P,1}), & t\ge t_0,
+\end{cases}
+\qquad
+S_1\ge S_0,
+\quad
+v_{P,1}>v_{P,0},
+\label{eq:joint-step}
+\end{equation}
+Elevated $S_1$ replenishes and
+amplifies the maturation flux; elevated $v_{P,1}$ both launches a fast new cohort from the rim and
+sweeps the surviving homeostatic pile inward.
+
+Define $\Delta S=S_1-S_0$, $\Delta v=v_{P,1}-v_{P,0}$, and $\tau=t-t_0$. Write
+\begin{equation}
+P(y,t_0+\tau)=P_{\rm ss}^{(0)}(y)+w(y,\tau),
+\qquad w(y,0)=0.
+\label{eq:P-split}
+\end{equation}
+The old profile is \emph{not} a steady state of the new operator. Substituting into the flat
+progenitor equation with coefficients $(v_{P,1},S_1)$ and using that $P_{\rm ss}^{(0)}$ satisfies the
+old steady equation gives
+\begin{equation}
+\frac{\partial w}{\partial \tau}
+=
+D_P\frac{\partial^2 w}{\partial y^2}
+-v_{P,1}\frac{\partial w}{\partial y}
+-c_{\rm diff}\,w
++\Delta S\,\delta(y)
+-\Delta v\,\partial_y P_{\rm ss}^{(0)},
+\label{eq:flat-joint-w}
+\end{equation}
+with $w(y,0)=0$. The last term is the interior \emph{sweep} of the surviving pool: because
+$\partial_y P_{\rm ss}^{(0)}<0$ and $\Delta v>0$, it is a distributed positive source that fills the
+interior as the old exponential is advected inward at the new speed. Equivalently, one may expand
+about the \emph{new} steady state $P_{\rm ss}^{(1)}$ (the profile under $(v_{P,1},S_1)$),
+\begin{equation}
+P=P_{\rm ss}^{(1)}+\phi,
+\qquad
+\phi(y,0)=P_{\rm ss}^{(0)}-P_{\rm ss}^{(1)},
+\label{eq:phi-split}
+\end{equation}
+in which $\phi$ obeys the homogeneous ADR with drift $v_{P,1}$ and $\phi\to 0$ as $\tau\to\infty$.
+This makes the initial-condition content of surviving progenitors explicit: regeneration is
+relaxation from the old SS to the new SS, not a source step on top of an unchanged operator.
+
+\subsection{Why both ingredients are required}
+
+\paragraph{Source only ($\Delta S>0$, $\Delta v=0$).}
+Equation~\eqref{eq:flat-joint-w} collapses to the classical source-step problem. The Green's kernel
+still travels at $v_{P,0}$, so $y_{\rm front}(\tau)\approx v_{P,0}\tau$. With $v_{P,0}$ of order
+$1\,\mu{\rm m}/{\rm h}$ this displacement is a small fraction of the disk over a $\sim\!100\,{\rm h}$
+record, and the surviving $P_{\rm ss}^{(0)}$ continues to dominate $\lambda$ near the rim. No fan.
+
+\paragraph{Drift only ($\Delta v>0$, $\Delta S=0$).}
+The surviving pile is swept inward and a front can appear, but the rim is not replenished at an
+elevated rate. The new SS $P_{\rm ss}^{(1)}$ has a longer tail (larger $v_P$ decreases $\gamma$; see
+below) yet a smaller amplitude for fixed $S$, and the total maturation count undershoots regeneration
+data.
+
+\paragraph{Joint step.}
+New cohorts injected at rate $S_1$ propagate at $v_{P,1}$, while the leftover homeostatic mass is
+the initial condition $\phi(y,0)$. Together they produce an inward-moving maturation fan whose
+leading edge tracks $v_{P,1}$ and whose amplitude tracks $S_1$, on top of a decaying remnant of
+$P_{\rm ss}^{(0)}$.
+
+\subsection{Flat approximation: early dynamics}
+
+The pulse Green's function of the \emph{new} operator (drift $v_{P,1}$) is
+\begin{equation}
+G_1(y,a)
+=
+\frac{1}{\sqrt{4\pi D_P a}}
+\exp\left[
+-\frac{(y-v_{P,1} a)^2}{4D_P a}
+\right]
+e^{-c_{\rm diff}\,a},
+\qquad a>0.
+\label{eq:flat-G}
+\end{equation}
+Duhamel's formula on~\eqref{eq:flat-joint-w} gives
+\begin{equation}
+w(y,\tau)
+=
+\Delta S\int_0^\tau G_1(y,a)\,da
+-\Delta v\int_0^\tau\int_0^\infty G_1(y-s,a)\,\partial_s P_{\rm ss}^{(0)}(s)\,ds\,da.
+\label{eq:flat-joint-step}
+\end{equation}
+The first integral is the newly sourced packet; the second is the swept leftover pool. When
+$\Delta v=0$ this reduces to the source-only step
+\begin{equation}
+w(y,\tau)
+=
+\Delta S
+\int_0^\tau G_1(y,a)\,da
+\qquad (\Delta v=0).
+\label{eq:flat-step}
+\end{equation}
+The observed birth intensity remains
+\begin{equation}
+\lambda(y,t_0+\tau)=c_{\rm diff}\,P(y,t_0+\tau)=c_{\rm diff}\bigl[P_{\rm ss}^{(0)}(y)+w(y,\tau)\bigr].
+\end{equation}
+At early times the leading packet scale of the \emph{new} cohorts is
+\begin{equation}
+y_{\rm front}(\tau)\approx v_{P,1}\tau,
+\qquad
+r_{\rm front}(\tau)\approx R-v_{P,1}\tau,
+\label{eq:flat-front}
+\end{equation}
+not $v_{P,0}\tau$. The leading diffusive width is still
+\begin{equation}
+\sigma^2(\tau)\approx 2D_P\tau.
+\label{eq:flat-width}
+\end{equation}
+For $c_{\rm diff}\,\tau\ll 1$, maturation mainly sets the amplitude. The homeostatic decay rate
+$\gamma_0=(-v_{P,0}+\sqrt{v_{P,0}^2+4D_P c_{\rm diff}})/(2D_P)$ decreases as $v_P$ increases, so the
+new SS $P_{\rm ss}^{(1)}\propto e^{-\gamma_1 y}$ is a longer inward tail than $P_{\rm ss}^{(0)}$.
+
+\subsection{Curvature-corrected approximation: early dynamics}
+
+The same joint jump, with the curvature-corrected operator, yields
+\begin{equation}
+\frac{\partial w}{\partial \tau}
+=
+D_P\frac{\partial^2 w}{\partial y^2}
+-\left(v_{P,1}+\frac{D_P}{R-y}\right)\frac{\partial w}{\partial y}
++\left(\frac{v_{P,1}}{R-y}-c_{\rm diff}\right)w
++\Delta S\,\delta(y)
+-\Delta v\,\partial_y P_{\rm ss}^{(0)},
+\qquad
+w(y,0)=0.
+\label{eq:curv-step-w}
+\end{equation}
+For very early times the excess remains near the boundary, so $y\ll R$. Freezing coefficients at the
+rim and dropping the sweep term only for the \emph{new} packet (the leftover pool is already
+distributed) gives
+\begin{equation}
+\frac{\partial w}{\partial \tau}
+\approx
+D_P\frac{\partial^2 w}{\partial y^2}
+-v_{P,R}\frac{\partial w}{\partial y}
+-c_{{\rm diff},R}\,w
++\Delta S\,\delta(y)
+-\Delta v\,\partial_y P_{\rm ss}^{(0)},
+\label{eq:curv-frozen}
+\end{equation}
+where
+\begin{equation}
+v_{P,R}=v_{P,1}+\frac{D_P}{R},
+\qquad
+c_{{\rm diff},R}=c_{\rm diff}-\frac{v_{P,1}}{R}.
+\label{eq:curv-effective}
+\end{equation}
+The new-cohort piece of the early-time response is
+\begin{equation}
+w_{\rm curv}^{\rm new}(y,\tau)
+\approx
+\Delta S
+\int_0^\tau
+\frac{1}{\sqrt{4\pi D_P a}}
+\exp\left[
+-\frac{(y-v_{P,R}a)^2}{4D_P a}
+\right]
+e^{-c_{{\rm diff},R}a}
+\,da.
+\label{eq:curv-step}
+\end{equation}
+Hence the new-cohort front is
+\begin{equation}
+y_{\rm front}^{\rm curv}(\tau)
+\approx
+\left(v_{P,1}+\frac{D_P}{R}\right)\tau,
+\qquad
+r_{\rm front}^{\rm curv}(\tau)
+\approx
+R-\left(v_{P,1}+\frac{D_P}{R}\right)\tau.
+\label{eq:curv-front-early}
+\end{equation}
+The leading width remains
+\begin{equation}
+\sigma_{\rm curv}^2(\tau)\approx 2D_P\tau
+\label{eq:curv-width}
+\end{equation}
+to first order. At later times
+\begin{equation}
+\frac{dy_{\rm front}}{d\tau}
+\approx
+v_{P,1}+\frac{D_P}{R-y_{\rm front}},
+\label{eq:curv-front-ode-y}
+\end{equation}
+or, in radius,
+\begin{equation}
+\frac{dr_{\rm front}}{d\tau}
+\approx
+-\left(v_{P,1}+\frac{D_P}{r_{\rm front}}\right).
+\label{eq:curv-front-ode-r}
+\end{equation}
+Thus curvature corrections grow as the front approaches smaller radius, but the speed that is being
+corrected is the \emph{regeneration} drift $v_{P,1}$, not the homeostatic $v_{P,0}$.
+
+\section{Connection to the fitted birth fan}
+
+The empirical birth model often uses a moving Gaussian radial front:
+\begin{equation}
+\lambda(r,t)
+=
+\lambda_0(t)
+\exp\left[
+-\frac{(r-r^\ast(t))^2}{2\sigma^2(t)}
+\right]
+h(\theta,t).
+\end{equation}
+The mechanistic interpretation of this fit, using the regeneration drift $v_{P,1}$, is:
+\begin{align}
+r^\ast(t)
+&\approx R-v_{P,1}(t-t_0),
+&&\text{early-time approximation,}\\
+r^\ast(t)
+&\approx R-\left(v_{P,1}+\frac{D_P}{R}\right)(t-t_0),
+&&\text{curvature-corrected early-time approximation,}\\
+\sigma^2(t)
+&\approx 2D_P(t-t_0),
+&&\text{both approximations at leading order.}
+\end{align}
+Because progenitors are not ablated, the observed post-ablation birth intensity is the maturation of
+the \emph{sum} of the surviving pool and the joint-step response,
+\begin{equation}
+\lambda(y,t)
+=
+c_{\rm diff}\left[P_{\rm ss}^{(0)}(y)+w(y,t-t_0)\right]
+=
+c_{\rm diff}\left[P_{\rm ss}^{(1)}(y)+\phi(y,t-t_0)\right],
+\end{equation}
+and $w$ includes both $\Delta S$ injection and the $\Delta v$ sweep~\eqref{eq:flat-joint-w}. A
+homeostatic (non-ablated) animal, by contrast, should be closer to $c_{\rm diff}P_{\rm ss}^{(0)}$
+with the slow drift $v_{P,0}$ and should not show a clean fan.
+
+\subsection{\texorpdfstring{Particle It\^o process for agent-based simulations}{Particle Ito process for agent-based simulations}}
+\label{sec:ito}
+
+The two-dimensional progenitor SDE consistent with~\eqref{eq:full-pde} is
+\begin{equation}
+d\bm{X}
+=
+-v_P\,\hat{\bm{e}}_r\,dt
++\sqrt{2D_P}\,d\bm{W}_t.
+\label{eq:ito-2d}
+\end{equation}
+Let $r=|\bm{X}|$. Then $\nabla r=\hat{\bm{e}}_r$ and
+$\partial_i\partial_j r=(\delta_{ij}-\hat e_{r,i}\hat e_{r,j})/r$, so
+$\Delta r=1/r$ in two dimensions. It\^o's formula
+$dr=\nabla r\cdot d\bm{X}+\tfrac12\sum_{ij}(\partial_i\partial_j r)\,dX_i\,dX_j$
+with $dX_i\,dX_j=2D_P\,\delta_{ij}\,dt$ therefore gives
+$\nabla r\cdot d\bm{X}=-v_P\,dt+\sqrt{2D_P}\,dW_t$ and
+$\tfrac12\sum_{ij}(\partial_i\partial_j r)\,dX_i\,dX_j=D_P\Delta r\,dt=(D_P/r)\,dt$, hence
+\begin{equation}
+dr
+=
+\Bigl(-v_P+\frac{D_P}{r}\Bigr)dt
++\sqrt{2D_P}\,dW_t.
+\label{eq:ito-r}
+\end{equation}
+With $y=R-r$,
+\begin{equation}
+dy
+=
+\Bigl(v_P-\frac{D_P}{R-y}\Bigr)dt
++\sqrt{2D_P}\,dW_t.
+\label{eq:ito-y}
+\end{equation}
+The coefficient of $-\partial P/\partial y$ in the areal equation~\eqref{eq:curv-pde} is
+$v_P+D_P/(R-y)$. That coefficient generates the density $P$. The coordinate $Y$ follows
+\eqref{eq:ito-y}, and the two drifts differ by $2D_P/r$. The WKB shape and the frozen early-time
+front stay on the plus-sign expansion of $P$; the particle fits integrate~\eqref{eq:ito-y}.
+
+\subsection{Pooled particle fits}
+\label{sec:pooled-fits}
+
+The numbers below are Nelder--Mead fits of the It\^o particle model~\eqref{eq:ito-y} to the pooled
+homeostasis~1+2 and regeneration~1+2 birth fans (seed~$0$). The objective is one forward replicate.
+Counts and $v_{\rm birth}$ in Table~\ref{tab:pooled-fits} are the two-replicate rescore stored with
+each fit.
+
+Births are scored on the imaging clocks. Homeostasis events are those in a window of length
+$\mathrm{span}_h$ after an $80\,\mathrm{h}$ burn ($150\,\mathrm{h}$ when $\beta>0$ or $\gamma>0$).
+Regeneration events are those with imaging time in $(0,\mathrm{span}_r]$ after the unobserved gap, if
+any. Both are placed in $(t,r/R)$. Let $h$ be the simulated histogram and $n$ the data histogram on
+$18$ time bins by $14$ bins of $r/R\in[0,1]$. Pooled histograms and birth counts are per-animal means;
+the $(t,r/R)$ moments below use every pooled cell. The Poisson piece is
+\begin{equation}
+\mathrm{NLL}(h,n)
+=
+\sum_{ij}\bigl(\lambda_{ij}-n_{ij}\log\lambda_{ij}\bigr),
+\qquad
+\lambda_{ij}=\max(h_{ij},10^{-6}),
+\label{eq:fit-nll}
+\end{equation}
+summed separately on the homeostasis and regeneration histograms. Relative count errors are
+\begin{equation}
+C_a
+=
+\left(
+\frac{N_a^{\rm sim}-N_a}{\max(N_a,1)}
+\right)^2,
+\qquad a\in\{h,r\}.
+\label{eq:fit-count}
+\end{equation}
+Mean $r/R$ is averaged in bins of width $\Delta t=\mathrm{span}_h/100$, and variance in bins of width
+$\max(5\Delta t,\mathrm{span}_h/30)$, dropping a variance bin with fewer than two births.
+$v_{\rm birth}$ and $b$ are the ordinary-least-squares slope and intercept of binned mean $r/R$ against
+bin center; $\dot\sigma^2$ is the slope of binned variance. With
+\begin{equation}
+\mathrm{rel}(u,u_\ast;s)
+=
+\begin{cases}
+\bigl((u-u_\ast)/s\bigr)^2, & u\text{ and }u_\ast\text{ finite},\\
+2, & \text{otherwise},
+\end{cases}
+\label{eq:fit-rel}
+\end{equation}
+and scales $s_v=\max(|v_r^{\rm data}|,5\times10^{-4})$,
+$s_\sigma=\max(|\dot\sigma^2_r|,|\dot\sigma^2_h|,5\times10^{-5})$, and $s_b=0.05$, the moment pieces are
+\begin{align}
+V_h&=0.25\,\mathrm{rel}(v_h,v_h^{\rm data};s_v),
+&
+V_r&=2.5\,\mathrm{rel}(v_r,v_r^{\rm data};s_v),
+\nonumber\\
+D_h&=0.5\,\mathrm{rel}(\dot\sigma^2_h,\dot\sigma^2_h{}^{\rm data};s_\sigma),
+&
+D_r&=1.5\,\mathrm{rel}(\dot\sigma^2_r,\dot\sigma^2_r{}^{\rm data};s_\sigma),
+\nonumber\\
+B_h&=3\,\mathrm{rel}(b_h,b_h^{\rm data};s_b),
+&
+B_r&=1.5\,\mathrm{rel}(b_r,b_r^{\rm data};s_b).
+\label{eq:fit-moments}
+\end{align}
+The loss is
+\begin{equation}
+\mathcal{L}
+=
+0.35\,\frac{\mathrm{NLL}_h+\mathrm{NLL}_r}{N_h+N_r}
++1.5\,(C_h+C_r)
++2\,(V_h+V_r)
++(D_h+D_r)
++(B_h+B_r).
+\label{eq:fit-loss}
+\end{equation}
+When $v_{P,1}$ is free and $v_{P,1}<1.05\,v_P$, a penalty $0.5$ is added. The event-averaged mean $r/R$ is
+recorded and is not a term in $\mathcal{L}$. With $n_{\rm rep}$ replicates the data histogram and
+counts are multiplied by $n_{\rm rep}$ before~\eqref{eq:fit-nll}--\eqref{eq:fit-count}; the slopes
+compare the concatenated simulated events with every pooled data cell. The fits in
+Table~\ref{tab:pooled-fits} use $n_{\rm rep}=1$. Data targets are $\bar n=(222,341)$, regeneration
+$v_{\rm birth}=-1.73\times10^{-3}\,\mathrm{h}^{-1}$, $R=1269\,\mu\mathrm{m}$, and a mouth-edge wall at
+the data quantile $r_{\rm mouth}=253\,\mu\mathrm{m}$ (the center-wall rows use $r_{\rm mouth}=0$).
+The baseline
+homeostasis-to-regeneration change is the joint step~\eqref{eq:joint-step}.
+
+Three further switches were crossed with that step, all on the mouth wall and with an unobserved
+$8\,\mathrm{h}$ interval after ablation and before the first scored regeneration frame (age keeps
+running through the gap; maturations inside it are omitted). A regeneration hazard
+$c_{{\rm diff},1}\ge c_{\rm diff}$ replaces $c_{\rm diff}$ only after the ablation switch. Tying the
+drift sets $v_{P,1}=v_P$. Tying the source sets $S_1=S_0$.
+The delay rows keep a shared waiting time: the hazard is zero until progenitor age $a_0$ and equals
+$c_{\rm diff}$ (or $c_{{\rm diff},1}$ after ablation) thereafter. The steady cohort carried across ablation is already eligible.
+Holding the no-gap parameters fixed and inserting the $8\,\mathrm{h}$ gap, without refitting, raised the
+one-replicate losses from $1.89$, $4.29$, and $3.16$ to $6.80$, $7.56$, and $5.62$.
+
+\paragraph{Speed tied to local neuron density.}
+Matured progenitors are kept as a neuron pool and removed at a fixed hazard
+$m_N=0.02\,\mathrm{h}^{-1}$ (mean lifetime $50\,\mathrm{h}$), which is not fitted. Ablation empties the
+pool. The biological inward speed at depth $y$ is
+\begin{equation}
+v(y)
+=
+\frac{v_0}{1+\beta\,\rho_N(y)},
+\label{eq:density-speed}
+\end{equation}
+where $v_0$ is $v_P$ in homeostasis and $v_{P,1}$ in regeneration. The density $\rho_N$ is the occupancy of the
+neuron pool only, in neurons per $\mu\mathrm{m}$ of inward depth. With $y_{\rm cap}=R-r_{\rm mouth}$ and
+$\Delta y=y_{\rm cap}/24$,
+\begin{equation}
+\rho_N(y)
+=
+\frac{N_{b(y)}}{\Delta y},
+\qquad
+b(y)=\min\bigl(\lfloor y/\Delta y\rfloor,\,23\bigr),
+\label{eq:rho-n}
+\end{equation}
+and $N_b$ is the number of neurons whose inward coordinate lies in
+$[b\Delta y,(b+1)\Delta y)$, with the last bin closed at $y_{\rm cap}$. A neuron near the rim and a
+neuron near the mouth contribute the same amount to their own bins: the count is not divided by the
+ring area $2\pi r\,\Delta r$. The It\^o step then uses this $v(y)$ in place of
+$v_P$ in~\eqref{eq:ito-y}, so the geometric $D_P/r$ term is left unchanged. $\beta$ has units of length.
+When $\beta>0$ the homeostasis burn is extended to $150\,\mathrm{h}$, about three neuron lifetimes, so
+the scored window sees a settled pool. An initialization at $\beta=20\,\mu\mathrm{m}$ never left that
+value (loss $6.94$); the row in the table is the fit started at $\beta=2\,\mu\mathrm{m}$.
+
+\paragraph{Source tied to areal density.}
+The same pool and the same removal rate can instead slow injection. One bare rate $S$ is shared by
+homeostasis and regeneration. The $24$ inward bins of~\eqref{eq:rho-n} are rings. Bin $b$, running from
+$y_b=b\Delta y$ to $y_b+\Delta y$, has area
+\begin{equation}
+A_b
+=
+\pi\Bigl[(R-y_b)^2-(R-y_b-\Delta y)^2\Bigr]
+=
+2\pi\Bigl(R-y_b-\frac{\Delta y}{2}\Bigr)\Delta y.
+\label{eq:ring-area}
+\end{equation}
+Empty rings are left out of the density, so mouth-side tissue with no neurons does not dilute a band
+near the rim:
+\begin{equation}
+S_{\rm eff}
+=
+\frac{S}{1+\gamma\rho},
+\qquad
+\rho
+=
+\frac{\sum_{b:N_b>0} N_b}{\sum_{b:N_b>0} A_b},
+\label{eq:source-density}
+\end{equation}
+with $\gamma$ an area. Dividing by the whole annulus $\pi(R^2-r_{\rm mouth}^2)$ is the same formula
+when every ring is occupied. Each step kills neurons first and then draws the Poisson injection at
+$S_{\rm eff}$, so the source sees the current pool. Regeneration starts from an empty pool, and
+$S_{\rm eff}$ falls only as new neurons accumulate. Homeostasis is scored after the $150\,\mathrm{h}$
+burn, when the pool is already near its quasi-steady band, so $S_{\rm eff}$ stays below the bare rate
+for the whole scored window. The empty disk and the crowded disk are the same $S$.
+
+\begin{landscape}
+\begin{table}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Pooled It\^o birth-fan fits. Each block shares the inner wall and whether the unobserved
+$8\,\mathrm{h}$ post-ablation gap is inside the loss. The center wall is at $r=0$; the mouth wall is
+at the mouth edge. \emph{Immediate} means the maturation hazard acts from birth; \emph{delayed} means
+it is zero until progenitor age $a_0$. \emph{Free} means $v_{P,1}$, $S_1$, and $c_{{\rm diff},1}$ are
+all fitted independently. Every other row lists the equalities that were imposed. $v_P$ is the
+homeostatic inward drift and $v_{P,1}$ the regeneration drift. $c_{\rm diff}$ is the maturation
+hazard and $c_{{\rm diff},1}$ the post-ablation hazard. $a_0$ is the age at which a delayed hazard
+turns on. $D_P$ is the progenitor diffusivity. $S_0$ and $S_1$ are the homeostatic and regeneration
+source rates. Density-dependent drift \eqref{eq:density-speed} (coupling $\beta$) slows the inward drift with
+local neuron density; density-dependent source \eqref{eq:source-density} (coupling $\gamma$) slows
+injection with areal density. Units: $v_P,v_{P,1}$ in $\mu\mathrm{m/h}$;
+$c_{\rm diff},c_{{\rm diff},1}$ in $\mathrm{h}^{-1}$; $a_0$ in h; $D_P$ in
+$\mu\mathrm{m}^2/\mathrm{h}$; $S_0,S_1$ in $\mathrm{h}^{-1}$; $\beta$ in $\mu\mathrm{m}$; $\gamma$ in
+$\mu\mathrm{m}^2$. $v_{\rm birth}$, in $\mathrm{h}^{-1}$, is the slope of mean $r/R$. $n$ is the
+simulated homeostasis/regeneration count per animal (data $222/341$). A blank $v_{P,1}$, $S_1$, or $c_{{\rm diff},1}$ is the equality named on that row.}
+\label{tab:pooled-fits}
+\begin{tabular}{@{}lrrrrrrrrrrrr@{}}
+\toprule
+Model & $v_P$ & $v_{P,1}$ & $c_{\rm diff}$ & $a_0$ & $c_{{\rm diff},1}$ & $D_P$ & $S_0$ & $S_1$ & coupling & Loss & $v_{\rm birth}$ & $n$ \\
+\midrule
+\multicolumn{13}{@{}l}{\emph{no gap, center wall}}\\
+\quad immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.67 & 12.72 & 0.0325 & --- & --- & 229 & 2.10 & 2.96 & --- & 1.89 & $-9.20\times10^{-4}$ & 208/330 \\
+\quad delayed, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 3.08 & 7.12 & 0.0541 & 18.5 & --- & 323 & 2.76 & 4.54 & --- & 4.29 & $-7.52\times10^{-4}$ & 271/469 \\
+\addlinespace
+\multicolumn{13}{@{}l}{\emph{no gap, mouth wall}}\\
+\quad delayed, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 4.30 & 9.89 & 0.0666 & 17.6 & --- & 423 & 2.08 & 4.45 & --- & 3.16 & $-9.52\times10^{-4}$ & 214/455 \\
+\addlinespace
+\multicolumn{13}{@{}l}{\emph{8\,h gap, center wall}}\\
+\quad immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 7.04 & 11.60 & 0.0335 & --- & --- & 242 & 2.06 & 3.52 & --- & 2.43 & $-8.99\times10^{-4}$ & 212/388 \\
+\quad delayed, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 3.06 & 7.10 & 0.0542 & 21.0 & --- & 322 & 2.76 & 5.19 & --- & 3.64 & $-6.49\times10^{-4}$ & 269/544 \\
+\quad immediate, free & 6.32 & 12.39 & 0.0297 & --- & 0.0560 & 274 & 2.24 & 4.17 & --- & 2.01 & $-5.52\times10^{-4}$ & 252/489 \\
+\quad delayed, free & 3.11 & 6.98 & 0.0637 & 20.9 & 0.162 & 312 & 2.46 & 4.48 & --- & 5.75 & $-2.42\times10^{-4}$ & 241/487 \\
+\addlinespace
+\multicolumn{13}{@{}l}{\emph{8\,h gap, mouth wall}}\\
+\quad immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.93 & 11.13 & 0.0324 & --- & --- & 294 & 2.43 & 4.54 & --- & 1.34 & $-9.93\times10^{-4}$ & 270/459 \\
+\quad immediate, free & 6.39 & 14.30 & 0.0297 & --- & 0.0559 & 271 & 2.24 & 4.17 & --- & 1.97 & $-5.48\times10^{-4}$ & 252/497 \\
+\quad immediate, $v_{P,1}{=}v_P$, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.39 & --- & 0.0297 & --- & --- & 272 & 2.23 & 5.05 & --- & 2.49 & $-5.20\times10^{-4}$ & 252/506 \\
+\quad immediate, $v_{P,1}{=}v_P$ & 6.53 & --- & 0.0297 & --- & 0.0561 & 291 & 2.23 & 4.18 & --- & 5.46 & $-2.56\times10^{-5}$ & 243/488 \\
+\quad delayed, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 4.26 & 8.38 & 0.0667 & 17.6 & --- & 445 & 2.08 & 4.43 & --- & 3.10 & $-8.65\times10^{-4}$ & 223/471 \\
+\quad delayed, free & 4.63 & 6.70 & 0.0617 & 19.4 & 0.136 & 467 & 2.30 & 4.25 & --- & 6.78 & $-6.66\times10^{-6}$ & 222/472 \\
+\quad delayed, $v_{P,1}{=}v_P$, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 4.87 & --- & 0.0667 & 17.6 & --- & 447 & 2.08 & 4.44 & --- & 3.52 & $-2.11\times10^{-4}$ & 223/485 \\
+\quad delayed, $v_{P,1}{=}v_P$ & 4.63 & --- & 0.0617 & 19.4 & 0.136 & 467 & 2.30 & 4.24 & --- & 6.71 & $-6.01\times10^{-6}$ & 222/463 \\
+\addlinespace
+\quad immediate, $S_1{=}S_0$, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.06 & 11.21 & 0.0355 & --- & --- & 330 & 2.66 & --- & --- & 2.62 & $-5.83\times10^{-4}$ & 295/330 \\
+\quad immediate, $S_1{=}S_0$ & 6.64 & 14.84 & 0.0302 & --- & 0.0554 & 282 & 2.20 & --- & --- & 6.11 & $-4.34\times10^{-6}$ & 233/275 \\
+\quad delayed, $S_1{=}S_0$, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 4.49 & 8.66 & 0.0675 & 17.3 & --- & 453 & 2.24 & --- & --- & 4.10 & $-6.01\times10^{-4}$ & 247/271 \\
+\quad delayed, $S_1{=}S_0$ & 4.72 & 6.69 & 0.0659 & 19.2 & 0.167 & 469 & 2.32 & --- & --- & 5.10 & $-3.49\times10^{-5}$ & 217/262 \\
+\addlinespace
+\quad immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$, density-dependent drift & 6.49 & 12.42 & 0.0336 & --- & --- & 272 & 2.42 & 4.90 & $\beta{=}2.18$ & 2.69 & $-3.45\times10^{-4}$ & 253/531 \\
+\quad immediate, $S_1{=}S_0$, $c_{{\rm diff},1}{=}c_{\rm diff}$, density-dependent source & 6.40 & 11.80 & 0.0405 & --- & --- & 297 & 5.17 & --- & $\gamma{=}2.74{\times}10^{4}$ & 3.35 & $-5.74\times10^{-4}$ & 258/380 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{landscape}
+
+On the mouth wall with the gap inside the loss, the lowest loss is immediate with
+$c_{{\rm diff},1}=c_{\rm diff}$ ($1.34$). Setting $v_{P,1}=v_P$ or fitting a separate $c_{{\rm diff},1}$
+each increases the loss and shallows the fan; the two together leave $v_{\rm birth}$ near zero, because a
+larger hazard removes progenitors before the drift carries them. Holding $S_1=S_0$ with no density
+coupling raises that loss from $1.34$ to $2.62$ and cuts the regeneration count from $459$
+toward $341$. Slowing the speed by local density~\eqref{eq:density-speed} is worse than that
+shared-hazard row
+(loss $2.69$, regeneration count $531$). Sharing one bare source and letting the occupied-ring
+density~\eqref{eq:source-density} set the homeostasis--regeneration difference gives loss $3.35$,
+counts $258/380$ against data $222/341$, and a regeneration fan
+$-5.74\times10^{-4}\,\mathrm{h}^{-1}$. Dividing instead by the whole annulus, including empty rings,
+had given loss $1.49$, counts $223/328$, and fan $-1.04\times10^{-3}\,\mathrm{h}^{-1}$.
+
+\section{Homeostatic growth: birth--death balance and slow domain expansion}
+\label{sec:growth}
+
+The homeostasis animal is not strictly stationary: it is still growing slowly. This section keeps the
+same hidden-progenitor transport but treats the observed compartment $N$ explicitly, so that the net
+change of cell number is a birth minus death balance, and allows the domain radius to expand slowly.
+
+\subsection{Global birth--death balance}
+
+Let the total number of observed cells be
+\begin{equation}
+\mathcal{N}(t)=\int_\Omega N(\bm{r},t)\,dA .
+\end{equation}
+Integrating the observed-cell equation~\eqref{eq:observed-pde} over $\Omega$ and using the no-flux
+boundary condition~\eqref{eq:noflux} removes the transport terms, leaving
+\begin{equation}
+\frac{d\mathcal{N}}{dt}
+=
+\underbrace{\int_\Omega c_{\rm diff}(\bm{r},t)P\,dA}_{\displaystyle B(t)\ \text{(total birth)}}
+-\underbrace{\int_\Omega m(\bm{r},t)N\,dA}_{\displaystyle \Delta(t)\ \text{(total death)}} .
+\label{eq:global-balance}
+\end{equation}
+Here $B(t)=\int_\Omega\lambda\,dA$ is exactly the integrated observed birth fan of~\eqref{eq:lambda}.
+Three regimes are distinguished purely by the sign of $B-\Delta$:
+\begin{align}
+B=\Delta &\quad\Longrightarrow\quad \text{strict homeostasis (Section~\ref{sec:homeostasis})},\\
+0<B-\Delta\ll B &\quad\Longrightarrow\quad \text{slow homeostatic growth (this animal)},\\
+B-\Delta=O(B) &\quad\Longrightarrow\quad \text{regeneration.}
+\end{align}
+Define the net specific growth rate
+\begin{equation}
+g(t)=\frac{B(t)-\Delta(t)}{\mathcal{N}(t)} .
+\end{equation}
+The empirical statement ``still growing, but slower than regeneration'' is
+$0<g_{\rm homeo}\ll g_{\rm regen}$, achieved with a \emph{lower} homeostatic source
+$S_0<S_1$ together with a nonzero death rate $m>0$. In the strict steady state of
+Section~\ref{sec:homeostasis} the death term was implicit; here it is required so that $B$ and
+$\Delta$ can nearly (but not exactly) cancel.
+
+\subsection{Slow-growth quasi-steady state at fixed geometry}
+
+If the source and geometry drift on a timescale $1/g$ that is long compared with the fan relaxation
+time $\tau_{\rm relax}\sim \min(\sigma/v_P,\ \sigma^2/D_P,\ 1/c_{\rm diff})$, the progenitor profile
+tracks its instantaneous steady state (adiabatic approximation). With a slowly varying source
+$S_0(t)$ the flat homeostatic profile of~\eqref{eq:flat-ss}--\eqref{eq:A-flat} still holds
+instantaneously,
+\begin{equation}
+P(y,t)\approx \frac{S_0(t)}{v_P+D_P\gamma}\,e^{-\gamma y},
+\qquad
+\gamma=\frac{-v_P+\sqrt{v_P^2+4D_P c_{\rm diff}}}{2D_P},
+\end{equation}
+and the whole fan amplitude rises in proportion to $S_0(t)$ while its shape is nearly fixed. The
+slow growth then appears as a gradual increase of the fan amplitude and of $\mathcal{N}(t)$, not as a
+moving front. This is consistent with a homeostatic birth front whose radial position drifts only
+weakly in time, in contrast to the fast inward front of regeneration.
+
+\subsection{Slowly expanding domain}
+
+Alternatively the growth may enlarge the animal, $R=R(t)$ with
+$\dot R=V_R\ge 0$ small. Work in the inward comoving coordinate
+\begin{equation}
+y=R(t)-r,
+\end{equation}
+so that the rim $y=0$ recedes outward with the tissue. For a field expressed in $y$,
+\begin{equation}
+\left.\frac{\partial}{\partial t}\right|_{r}
+=
+\left.\frac{\partial}{\partial t}\right|_{y}
++\dot R\,\frac{\partial}{\partial y},
+\end{equation}
+because $r=R(t)-y$ gives $\left.\partial r/\partial t\right|_{y}=\dot R$. Substituting into the flat
+equation~\eqref{eq:flat-pde} moves the growth term to the transport side:
+\begin{equation}
+\left.\frac{\partial P}{\partial t}\right|_{y}
+=
+D_P\frac{\partial^2 P}{\partial y^2}
+-\left(v_P+\dot R\right)\frac{\partial P}{\partial y}
+-c_{\rm diff}P
++S(t)\delta(y).
+\label{eq:growth-comoving-pde}
+\end{equation}
+Domain growth thus acts as an \emph{effective inward drift} $v_P^{\rm eff}=v_P+\dot R$ in the
+rim-comoving frame: as the boundary expands, tissue is left behind relative to the rim, exactly as
+curvature contributed $v_P+D_P/R$ in~\eqref{eq:curv-effective}. The corresponding quasi-steady decay
+rate is
+\begin{equation}
+\gamma_{g}
+=
+\frac{-\left(v_P+\dot R\right)+\sqrt{\left(v_P+\dot R\right)^2+4D_P c_{\rm diff}}}{2D_P}
+\ \le\ \gamma,
+\end{equation}
+so a growing domain gives a slightly \emph{shallower} rim-referenced tail than the static steady
+state, while in absolute radius the profile is carried outward with the expanding boundary.
+
+\subsection{Homeostasis as weak, slow regeneration}
+
+Equations~\eqref{eq:global-balance} and~\eqref{eq:growth-comoving-pde} make precise the sense in which
+homeostasis and regeneration are the same mechanism at different amplitudes. Regeneration is the step
+response of Section~\ref{sec:regeneration} to a large, abrupt $\Delta S=S_1-S_0$; slow homeostatic
+growth is the response to a small, slowly varying source excess together with a comparable death
+rate, producing a nearly stationary profile with a small positive $g$.
+
+\section{Structured death: position-, density-, and age-dependent removal}
+\label{sec:death}
+
+The observed-cell death hazard $m$ in~\eqref{eq:observed-pde} was previously left generic. The data
+show that removal is concentrated near the mouth and, in an exponential-hazard fit, increases with
+local density and with cell age while decreasing with radius from the mouth. This section makes $m$
+structured accordingly and shows how density dependence supplies a homeostatic set point tied to the
+slow growth of Section~\ref{sec:growth}.
+
+\subsection{Age structure of the observed compartment}
+
+Because the hazard depends on time since birth, resolve the observed compartment by cell age
+$a\ge 0$. Let $n(\bm{r},a,t)$ be the density of observed cells of age $a$, with
+\begin{equation}
+N(\bm{r},t)=\int_0^\infty n(\bm{r},a,t)\,da .
+\end{equation}
+The age-structured (McKendrick--von Foerster) balance with transport is
+\begin{equation}
+\frac{\partial n}{\partial t}
++\frac{\partial n}{\partial a}
++\nabla\cdot(\bm{v}_N n)
+-D_N\Delta n
+=
+-\,m\!\left(\bm{r},\rho,a\right)n,
+\label{eq:mvf}
+\end{equation}
+with the renewal (age-zero) condition set by the maturation flux from the hidden compartment,
+\begin{equation}
+n(\bm{r},0,t)=c_{\rm diff}(\bm{r},t)\,P(\bm{r},t)=\lambda(\bm{r},t),
+\end{equation}
+and local density $\rho(\bm{r},t)=N(\bm{r},t)$ (mean field). Integrating~\eqref{eq:mvf} over all ages,
+$\int_0^\infty(\cdot)\,da$, and using $N=\int_0^\infty n\,da$ shows explicitly how the observed-cell
+equation is recovered. The aging term contributes only a boundary flux,
+\begin{equation}
+\int_0^\infty\frac{\partial n}{\partial a}\,da
+=n(\bm{r},\infty,t)-n(\bm{r},0,t)
+=-\,\lambda(\bm{r},t),
+\end{equation}
+since there are no cells of infinite age ($n(\bm{r},\infty,t)=0$) and the age-zero inflow is the birth
+rate; the transport operators commute with the age integral,
+\begin{equation}
+\int_0^\infty\nabla\cdot(\bm{v}_N n)\,da=\nabla\cdot(\bm{v}_N N),
+\qquad
+\int_0^\infty D_N\Delta n\,da=D_N\Delta N;
+\end{equation}
+and the death term defines the age-averaged hazard $\bar m N=\int_0^\infty m\,n\,da$. Collecting these,
+\begin{equation}
+\frac{\partial N}{\partial t}-\lambda+\nabla\cdot(\bm{v}_N N)-D_N\Delta N=-\bar m\,N,
+\end{equation}
+that is
+\begin{equation}
+\frac{\partial N}{\partial t}
+=-\nabla\cdot(\bm{v}_N N)+D_N\Delta N+\lambda-\bar m\,N,
+\qquad
+\bar m(\bm{r},t)=\frac{\int_0^\infty m(\bm{r},\rho,a)\,n(\bm{r},a,t)\,da}{N(\bm{r},t)},
+\label{eq:mvf-recovered}
+\end{equation}
+which is exactly the observed-cell equation~\eqref{eq:observed-pde} with birth $\lambda=c_{\rm diff}P$
+and the death hazard replaced by its age-averaged value $m\to\bar m$. The age structure therefore
+enters only through $\bar m$: if $m$ were age-independent then $\bar m=m$ and~\eqref{eq:observed-pde}
+would already be closed, whereas the age dependence ($\alpha_a>0$ below) makes $\bar m$ depend on the
+local age composition of the population.
+
+\subsection{Parametric hazard consistent with the fitted covariates}
+
+A minimal log-linear (proportional) hazard reproducing the observed signs is
+\begin{equation}
+m(\bm{r},\rho,a)
+=
+m_0\,
+\exp\!\big[-\alpha_r\,(r-\bar r)\big]\;
+\exp\!\big[\alpha_\rho\,(\rho-\bar\rho)\big]\;
+\exp\!\big[\alpha_a\,a\big],
+\qquad
+\alpha_r,\alpha_\rho,\alpha_a>0.
+\label{eq:hazard-parametric}
+\end{equation}
+Mapping to the fitted exponential-hazard coefficients $\log h=\beta_0+\beta_r\,r+\beta_\rho\,\rho
++\beta_{b}\,t_{\rm birth}$: a radius coefficient $\beta_r<0$ gives $\alpha_r=-\beta_r>0$ (more death
+near the mouth, small $r$); a density coefficient $\beta_\rho>0$ gives $\alpha_\rho=\beta_\rho>0$
+(crowding); and a birth-time coefficient $\beta_{b}<0$ evaluated at fixed observation time
+$t$ (so $a=t-t_{\rm birth}$) gives a hazard increasing with age, $\alpha_a=-\beta_{b}>0$.
+
+\subsection{Density-dependent death, carrying capacity, and the tie to growth}
+
+The density term makes~\eqref{eq:observed-pde} nonlinear and self-limiting. Linearizing the
+exponential density factor gives the crowding form $m\approx m_0+m_1\rho$. Before making any
+well-mixed approximation, the corresponding spatial balance is
+\[
+\frac{\partial N}{\partial t}
+=-\nabla\cdot\bm{J}_N+\lambda-\big(m_0+m_1N\big)N,
+\qquad
+\bm{J}_N:=\bm{v}_N N-D_N\nabla N .
+\]
+Equation~\eqref{eq:logistic-local} below is the reduced balance for a patch in which
+transport homogenizes $N$ rapidly \emph{and} there is negligible net flux through the patch boundary
+(equivalently, $\nabla\cdot\bm{J}_N$ is small on the birth--death timescale):
+\begin{equation}
+\frac{\partial N}{\partial t}
+\approx
+\lambda-\big(m_0+m_1 N\big)N .
+\label{eq:logistic-local}
+\end{equation}
+The stable set point $N^\ast(\bm{r})$ solves $\lambda=(m_0+m_1 N^\ast)N^\ast$, i.e.
+\begin{equation}
+N^\ast(\bm{r})
+=
+\frac{-m_0+\sqrt{m_0^2+4m_1\lambda(\bm{r})}}{2m_1},
+\end{equation}
+a local carrying capacity that increases with the birth deposition $\lambda(\bm{r})$.
+
+If the population is not well mixed, or if cells continue to enter and leave a local patch, the flux
+divergence must be retained. A spatial steady state then satisfies
+\[
+\nabla\cdot\!\left(\bm{v}_N N^\ast-D_N\nabla N^\ast\right)
+=\lambda-\big(m_0+m_1N^\ast\big)N^\ast
+\]
+together with the appropriate boundary conditions. This is a nonlinear spatial boundary-value
+problem, so the quadratic expression above is generally not the pointwise density profile.
+Convergent transport ($-\nabla\cdot\bm{J}_N>0$) raises the local steady density relative to the
+no-transport value, whereas divergent transport lowers it. Under a no-flux outer boundary, transport
+redistributes cells but cancels from the domain-integrated balance; total births still equal total
+deaths at global steady state.
+
+Two consequences connect back to Section~\ref{sec:growth}:
+\begin{itemize}
+\item While $N<N^\ast$ the patch grows ($\partial_t N>0$), so the animal is still growing but at a
+rate that slows as $N\to N^\ast$; the net specific growth $g$ of~\eqref{eq:global-balance} is small
+and positive, decaying as the profile approaches capacity.
+\item Because local density $\rho$ is highest near the mouth, the density-dependent hazard is largest
+there, so deaths concentrate near the mouth even without an explicit radial term. The explicit
+radius dependence $\alpha_r$ and the density dependence $\alpha_\rho$ are therefore partly collinear;
+the data alone need not separate ``position-dependent'' from ``density-dependent'' death.
+\end{itemize}
+
+\section{Deriving the homeostatic bimodal radial profile}
+\label{sec:bimodal}
+
+The homeostatic radial density of observed neurons, $N_{\rm ss}(r)$, is softly bimodal in distance
+from the mouth. A single boundary source with monotone inward transport and removal gives a monotone
+profile, so the second peak requires additional structure. Rather than enumerate mechanisms
+abstractly, we derive $N_{\rm ss}(r)$ from the anatomy that the data actually identify: two maturation
+sources (rim bulbs and interior gonads), inward migration toward the mouth, and a localized near-mouth
+death zone at an impermeable inner boundary. The empirical bands (Section~\ref{sec:bimodal-data})
+pin the outer peak to the gonad ring and the inner peak to the mouth edge, which is exactly the
+structure this derivation produces.
+
+\subsection{Reduced radial quasi-steady neuron balance}
+
+Let $r\in[r_m,R]$ be distance from the mouth, with $r_m$ the mouth edge (inner boundary) and $R$ the
+rim, and let $N(r)$ denote areal density after angular averaging. Observed neurons are born by
+maturation $\lambda=c_{\rm diff}P$, migrate \emph{inward} toward the
+mouth at speed $v>0$, diffuse with $D$, and die at hazard $m(r)$. In the inward coordinate $y=R-r$
+($y=0$ at the rim, $y_m=R-r_m$ at the mouth) the slow-growth quasi-steady limit of the observed-cell
+equation~\eqref{eq:observed-pde} (Section~\ref{sec:growth}) is the flat linear balance
+\begin{equation}
+0 = D\,\frac{\partial^2 N}{\partial y^2} - v\,\frac{\partial N}{\partial y} - m(y)\,N + \lambda(y).
+\label{eq:bimodal-steady}
+\end{equation}
+For position-only $m(y)$ this is \emph{linear} in $N$, so the strategy is to superpose source
+contributions and add the mouth boundary layer.
+
+\subsection{Data-grounded ingredients}
+
+\paragraph{Two maturation sources.} The source term~\eqref{eq:point-sources} allows both boundary
+bulbs (rim, $y=0$) and interior gonads (radius $r_g$, i.e.\ $y_g=R-r_g$). Because the progenitor
+equation is linear, $P=P_{\rm rim}+P_g$ and the birth rate inherits both,
+\begin{equation}
+\lambda(y)=\underbrace{\lambda_R\,e^{-\gamma y}}_{\text{rim, decays inward}}
++\underbrace{\lambda_g\,\phi_g(y)}_{\text{gonad bump at }y_g},
+\qquad
+\gamma=\frac{-v_P+\sqrt{v_P^2+4D_P c_{\rm diff}}}{2D_P},
+\label{eq:bimodal-lambda}
+\end{equation}
+where $\phi_g$ is the gonad Green's response: with $\lambda_\pm=\big(v_P\pm\sqrt{v_P^2+4D_Pc_{\rm diff}}\big)/2D_P$
+($\lambda_+>0>\lambda_-$), an interior source at $y_g$ gives the two-sided profile
+\begin{equation}
+\phi_g(y)\propto
+\begin{cases}
+e^{\lambda_+(y-y_g)}, & y<y_g,\\[2pt]
+e^{\lambda_-(y-y_g)}, & y>y_g,
+\end{cases}
+\label{eq:bimodal-phig}
+\end{equation}
+an asymmetric hump centered at the gonad radius, with a shallower, longer inward side because
+$|\lambda_-|<\lambda_+$. Equation~\eqref{eq:bimodal-phig} is the infinite-domain kernel; the
+reflecting-rim kernel~\eqref{eq:half-line-green} adds only the separable term
+$(|\lambda_-|/\lambda_+q_P)e^{-\lambda_+y_g}e^{-\gamma y}$, which is degenerate with the rim
+component $\lambda_Re^{-\gamma y}$ and leaves the hump centered at $y_g$
+(Section~\ref{sec:half-line-green}). The rim boundary condition therefore does not relocate the
+gonad progenitor peak, and $\lambda_R$ below should be read as including it.
+
+\paragraph{Near-mouth death zone.} The fitted death hazard rises toward the mouth
+(Section~\ref{sec:death}); model it as low baseline plus an elevated zone within distance $r_d$ of the
+mouth,
+\begin{equation}
+m(y)=m_0+m_1\,\mathbf{1}[\,y>y_d\,],\qquad y_d=R-r_d,\quad m_1>0.
+\label{eq:bimodal-m}
+\end{equation}
+
+\paragraph{Mouth boundary.} Cells cannot cross the mouth, so the inner boundary is impermeable,
+\begin{equation}
+J(y_m)=v\,N-D\,N_y\big|_{y_m}=0,
+\label{eq:bimodal-noflux}
+\end{equation}
+For nonzero inward $v$, this condition imposes
+$N_y(y_m)=vN(y_m)/D$ and can generate an endpoint rise. Migration stagnation
+$v(r)\to0$ is not equivalent: together with no flux it instead gives $N_y(y_m)=0$ and does not by
+itself guarantee accumulation. The derivation below uses the nonzero-drift reflecting boundary;
+a stagnating drift field would require a separate variable-coefficient calculation.
+
+\subsection{Reflecting-rim progenitor Green's function and peak location}
+\label{sec:half-line-green}
+
+The amplitude~\eqref{eq:A-flat} was obtained by imposing the flux condition at $y=0$ on a single
+decaying mode, which is only valid because the rim source sits exactly on the boundary. An interior
+source such as the gonad ring requires the Green's function of the same progenitor operator on the
+physical half-line $y\ge0$ with the reflecting rim condition, rather than the infinite-domain kernel.
+That kernel also determines whether the boundary shifts the progenitor maximum.
+
+Write the flat steady operator as $L_P=D_P\partial_{yy}-v_P\partial_y-c_{\rm diff}$, so that
+$L_P G=-\delta(y-s)$, and let
+\begin{equation}
+\lambda_\pm=\frac{v_P\pm q_P}{2D_P},
+\qquad
+q_P=\sqrt{v_P^2+4D_Pc_{\rm diff}},
+\qquad
+\lambda_+>0>\lambda_-=-\gamma,
+\end{equation}
+be the progenitor modes, with $\lambda_++\lambda_-=v_P/D_P$ and $\lambda_+-\lambda_-=q_P/D_P$. For a
+single mode $f=e^{\lambda_\pm y}$ the flux is $J_f(0)=v_P-D_P\lambda_\pm$, and the mode-sum identity
+gives the convenient pair
+\begin{equation}
+v_P-D_P\lambda_+=D_P\lambda_-,
+\qquad
+v_P-D_P\lambda_-=D_P\lambda_+ .
+\end{equation}
+Hence the homogeneous solution satisfying the reflecting rim condition $J_u(0)=0$, and the solution
+decaying inward, are
+\begin{equation}
+u(y)=e^{\lambda_+y}-\frac{\lambda_-}{\lambda_+}e^{\lambda_-y}
+=e^{\lambda_+y}+\frac{|\lambda_-|}{\lambda_+}e^{\lambda_-y},
+\qquad
+w(y)=e^{\lambda_-y}.
+\label{eq:half-line-modes}
+\end{equation}
+Their Wronskian is $W(s)=u w'-u'w=-(q_P/D_P)\,e^{v_Ps/D_P}$, so
+$G_R=-u(y_<)w(y_>)/\left(D_PW\right)$ becomes, after using
+$\lambda_++\lambda_-=v_P/D_P$,
+\begin{equation}
+\boxed{\;
+G_R(y,s)
+=
+\underbrace{\frac{1}{q_P}
+\begin{cases}
+e^{\lambda_+(y-s)}, & y\le s,\\[2pt]
+e^{\lambda_-(y-s)}, & y\ge s,
+\end{cases}}_{\displaystyle G_\infty(y,s)}
+\;+\;
+\underbrace{\frac{|\lambda_-|}{\lambda_+q_P}\,e^{\lambda_-y}\,e^{-\lambda_+s}}_{\displaystyle
+\text{reflecting-rim correction}}
+\;}
+\label{eq:half-line-green}
+\end{equation}
+The boundary correction is \emph{separable} (rank one): its $y$-dependence is
+$e^{\lambda_-y}=e^{-\gamma y}$, exactly the rim profile~\eqref{eq:flat-ss}, and its source dependence
+is the single weight $e^{-\lambda_+s}$.
+
+\paragraph{Consistency with the boundary-source result.} Setting $s=0$ in~\eqref{eq:half-line-green}
+and using $\lambda_++|\lambda_-|=q_P/D_P$ gives
+\begin{equation}
+G_R(y,0)=\frac{e^{-\gamma y}}{D_P\lambda_+}=\frac{e^{-\gamma y}}{v_P+D_P\gamma},
+\end{equation}
+since $D_P\lambda_+=(v_P+q_P)/2=v_P+D_P\gamma$. This reproduces
+\eqref{eq:flat-ss}--\eqref{eq:A-flat} exactly, so the flux treatment of the rim source in
+Section~\ref{sec:homeostasis} already is the reflecting-boundary result.
+
+\paragraph{The maximum does not move appreciably.} For an arbitrary progenitor source $b(s)$ on the
+half-line, \eqref{eq:half-line-green} gives
+\begin{equation}
+P_R(y)=P_\infty(y)+C\,e^{-\gamma y},
+\qquad
+C=\frac{|\lambda_-|}{\lambda_+q_P}\int_0^{y_m}e^{-\lambda_+s}\,b(s)\,ds\;>\;0,
+\label{eq:half-line-shift}
+\end{equation}
+where $P_\infty$ is the infinite-domain convolution. Two consequences follow.
+
+For a point source at $y_g$ the maximum stays \emph{exactly} at $y_g$. On $y<y_g$ the profile is
+proportional to $u(y)$ of~\eqref{eq:half-line-modes}, whose derivative
+$u'(y)=\lambda_+e^{\lambda_+y}-(\lambda_-^2/\lambda_+)e^{\lambda_-y}$ satisfies
+$u'(0)=(\lambda_+^2-\lambda_-^2)/\lambda_+=v_Pq_P/(D_P^2\lambda_+)>0$ and increases thereafter, so
+$u$ is monotone increasing up to the source and decays as $e^{\lambda_-(y-y_g)}$ beyond it. The
+reflection raises the rim-side floor without displacing the kink.
+
+For a distributed source with an interior maximum at $y_\infty^\ast$, differentiating
+\eqref{eq:half-line-shift} shows the corrected maximum solves
+$P_\infty'(y^\ast)=\gamma C e^{-\gamma y^\ast}$, so
+\begin{equation}
+\delta y^\ast\simeq-\frac{\gamma C e^{-\gamma y_\infty^\ast}}{\big|P_\infty''(y_\infty^\ast)\big|}<0,
+\qquad
+\delta r^\ast=-\delta y^\ast>0 :
+\label{eq:half-line-shift-size}
+\end{equation}
+the peak moves \emph{outward}, toward the rim. Its size is controlled by
+$C\propto e^{-\lambda_+y_g}$, so it is exponentially small once the source lies several outward
+decay lengths $\lambda_+^{-1}$ inside the rim. For the parameters of
+Figure~\ref{fig:bimodal-schematic}
+($v_P=1.00~\mu{\rm m}/{\rm h}$, $D_P=194~\mu{\rm m}^2/{\rm h}$,
+$c_{\rm diff}=0.028~{\rm h}^{-1}$, $\lambda_+^{-1}=67.6~\mu$m, $\gamma^{-1}=104~\mu$m, $y_g=R-r_g=320~\mu$m) one has
+$e^{-\lambda_+y_g}=8.8\times10^{-3}$ and $C/\max P_\infty=5.7\times10^{-3}$, giving
+$\delta r^\ast\approx0.2~\mu$m for a $60~\mu$m-wide gonad source and
+$0.8~\mu$m for a $120~\mu$m-wide one. A direct numerical boundary-value solve with the
+reflecting rim condition reproduces~\eqref{eq:half-line-green} to a few parts in $10^3$
+and these peak positions.
+
+Three remarks. First, the shift is outward, whereas the measured outer band creeps \emph{inward}
+by $150$--$300~\mu$m (Section~\ref{sec:bimodal-data}); the rim boundary condition therefore cannot
+contribute to that observation, which remains the slow-growth drift of Section~\ref{sec:growth}.
+Second, because the correction is proportional to $e^{-\gamma y}$, it is functionally
+indistinguishable from a small increase of the rim maturation amplitude $\lambda_R$
+in~\eqref{eq:bimodal-lambda}, so it is absorbed by the fitted amplitudes and is not separately
+identifiable. Third, the correction is nevertheless $O(1)$ \emph{relative} to the local profile near
+the rim itself, where both terms are of order $e^{-\lambda_+y_g}$: the rim tail of an interior-source
+contribution is not reliable in the infinite-domain kernel even though the peak is.
+
+Imposing no flux at the inner edge $y_m$ as well replaces $w$ in~\eqref{eq:half-line-modes} by
+$w(y)=e^{\lambda_+(y-y_m)}-(\lambda_-/\lambda_+)e^{\lambda_-(y-y_m)}$, exactly as
+in~\eqref{eq:bimodal-boundary-modes}. The extra correction carries
+$e^{-|\lambda_-|(y_m-y_g)}$ ($\approx7\times10^{-3}$ here), and numerically leaves the peak position
+unchanged to the digits quoted above.
+
+\subsection{Peak A: the gonad (outer) band, and why not the rim}
+
+Away from the mouth death zone the hazard is the baseline $m_0$ and~\eqref{eq:bimodal-steady} is
+constant-coefficient, $L[N]=-\lambda$ with $L=D\partial_{yy}-v\partial_y-m_0$. Its \emph{neuron}
+transport modes $e^{\beta y}$ solve $D\beta^2-v\beta-m_0=0$,
+\begin{equation}
+\beta_\pm=\frac{v\pm\sqrt{v^2+4Dm_0}}{2D},\qquad \beta_+>0>\beta_-,
+\end{equation}
+distinct from the progenitor modes $\lambda_\pm$ of~\eqref{eq:bimodal-phig} and the rim decay $\gamma$.
+The neuron density is the convolution of the birth rate with the Green's function $L\,G=-\delta(y-y')$,
+\begin{equation}
+G(y,y')=\frac{1}{\sqrt{v^2+4Dm_0}}
+\begin{cases}
+e^{\beta_+(y-y')}, & y\le y',\\[2pt]
+e^{\beta_-(y-y')}, & y\ge y',
+\end{cases}
+\qquad
+N(y)=\int_0^{y_m}G(y,y')\,\lambda(y')\,dy',
+\label{eq:bimodal-green}
+\end{equation}
+so with $\lambda=\lambda_{\rm rim}+\lambda_g$ the density splits as $N=N_{\rm rim}+N_{\rm gonad}$. The
+kernel $G$ is nonnegative, peaked on the diagonal $y=y'$, and translation-invariant away from the
+boundaries.
+
+\paragraph{Distributed gonad contribution.}
+The gonad progenitor profile~\eqref{eq:bimodal-phig} is generally not a point mass: its outward and
+inward localization lengths are $\lambda_+^{-1}$ and $|\lambda_-|^{-1}$, respectively, and the inward
+tail can be long. The maturation source must therefore be retained as the distributed function
+$\lambda_g(y)=c_{\rm diff}(y)P_g(y)$. Its contribution to the observed density is
+\begin{equation}
+\begin{aligned}
+N_{\rm gonad}(y)
+&=\int_0^{y_m}G(y,y')\,\lambda_g(y')\,dy'\\
+&=\frac{1}{\sqrt{v^2+4Dm_0}}
+\left[
+e^{\beta_-y}\int_0^y e^{-\beta_-y'}\lambda_g(y')\,dy'
++e^{\beta_+y}\int_y^{y_m}e^{-\beta_+y'}\lambda_g(y')\,dy'
+\right].
+\end{aligned}
+\label{eq:bimodal-Ngonad}
+\end{equation}
+This expression is valid for an arbitrary gonad maturation profile within the flat, linear,
+infinite-domain-kernel approximation. The observed gonad component is broadened by both progenitor
+transport (through $\lambda_g$) and neuron transport (through $G$). Its maximum need not occur exactly
+at $y_g$. If it has an interior maximum $y_g^\ast$, differentiating~\eqref{eq:bimodal-Ngonad} shows
+that its location satisfies
+\[
+\beta_-e^{\beta_-y_g^\ast}\int_0^{y_g^\ast}e^{-\beta_-y'}\lambda_g(y')\,dy'
++\beta_+e^{\beta_+y_g^\ast}\int_{y_g^\ast}^{y_m}e^{-\beta_+y'}\lambda_g(y')\,dy'
+=0.
+\]
+The delta-source result is recovered only as the special limit
+$\lambda_g(y)\to\Lambda_g\delta(y-y_g)$. Linearity still makes the entire contribution proportional
+to gonad source strength, but its peak height, width and displacement must be computed from the
+distributed convolution.
+
+\paragraph{Rim (boundary) contribution.} The rim maturation
+$\lambda_{\rm rim}(y)=\lambda_R\,e^{-\gamma y}$ is monotonically decreasing. Its observed
+contribution is the same distributed convolution,
+\[
+N_{\rm rim}(y)=\int_0^{y_m}G(y,y')\lambda_{\rm rim}(y')\,dy'.
+\]
+On an infinite line, convolution with the nonnegative translation-invariant kernel preserves
+monotonicity. On the physical half-domain this fails, and the finite-boundary kernel
+settles how: the rim no-flux condition forces $N_y(0)=vN(0)/D>0$, so the density must
+\emph{increase} inward from the rim and the contribution acquires a genuine shallow local maximum a
+short distance inside it (near $r\approx1018~\mu$m in Figure~\ref{fig:bimodal-schematic}, where the
+rim density rises from $0.26$ to $0.28$ of the gonad peak). This rim-adjacent band is a prediction of
+the reflecting rim, and its amplitude scales with $\lambda_R$; the data show only two bands
+(Section~\ref{sec:bimodal-data}), so its absence is an upper bound on the rim maturation amplitude
+rather than a free feature. Under inward drift this contribution otherwise remains tied to the
+upstream rim and supplies a smooth background rather than, by itself, a band centered at the interior
+gonad radius.
+
+\paragraph{Consequence for the outer band.}
+A band separated from the rim requires structure beyond the smooth rim contribution and is supplied
+here by the distributed gonad contribution. Let $H_g=N_{\rm gonad}(y_g^\ast)$ and let $w_g$ denote its
+effective half-width. A distinct gonad-associated band survives the sloping rim background provided
+\begin{equation}
+\underbrace{H_g}_{\text{distributed gonad peak height}}
+\ \gtrsim\
+\big|N_{\rm rim}'(y_g^\ast)\big|\times w_g.
+\end{equation}
+This condition is not automatic: if $\lambda_g$ is too broad, its contribution can become only a
+shoulder or monotone background. When a maximum exists, it is expected near the gonad ring but may be
+displaced by the asymmetric progenitor and neuron transport kernels. When comparing radial-coordinate
+counts $f(r)$ with the model areal density, the
+empirical conversion $n_{\rm data}(r)=f(r)/(2\pi r)$ suppresses the large-$r$ rim background relative
+to the interior gonad contribution and can shift the apparent maximum slightly inward. The measured
+coincidence of the outer band with $r_g\approx 730$--$810~\mu$m therefore constrains the admissible
+transport and maturation parameters rather than following automatically from a point-source
+assumption (Figure~\ref{fig:bimodal-schematic}).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.72\textwidth]{outputs/birth_fan_adr/bimodal_schematic.pdf}
+\caption{Numerical evaluation of the derived flat distributed-source profiles, without a
+delta-source approximation. Parameters are $R=1050~\mu$m, $r_m=220~\mu$m, $r_g=730~\mu$m,
+$D_P=194~\mu{\rm m}^2/{\rm h}$, $v_P=1~\mu{\rm m}/{\rm h}$,
+$c_{\rm diff}=0.028~{\rm h}^{-1}$ (the homeostasis1--regen1 particle-ADR fit), $D=80~\mu{\rm m}^2/{\rm h}$,
+$v=0.5~\mu{\rm m}/{\rm h}$, $m_0=0.02~{\rm h}^{-1}$, and
+$\lambda_R/\lambda_G=1/3$. Both kernels now carry their no-flux boundaries: the maturation profiles
+are convolved with the finite-interval kernel~\eqref{eq:bimodal-finite-green} at uniform hazard $m_0$
+(no-flux at both the rim and the mouth edge), and the gonad progenitor profile carries the
+reflecting-rim correction~\eqref{eq:half-line-green}. The total has a gonad-associated maximum at
+$r\approx715~\mu$m, close to but not exactly at $r_g$, and unchanged from the interior-kernel
+evaluation, confirming Section~\ref{sec:half-line-green}. The rim condition is the consequential one:
+it raises the rim density from $0.17$ to $0.30$ of the peak and converts the rim-adjacent $N_{\rm rim}$
+shoulder into a weak local maximum near $r\approx1018~\mu$m, whose amplitude scales with $\lambda_R$. No such
+rim band appears in the data (Section~\ref{sec:bimodal-data}), which bounds $\lambda_R/\lambda_G$.
+The mouth condition gives only a weak endpoint rise here ($11\%$ above the trough), because this
+parameter set has no death zone ($m_1=0$) and little near-mouth supply.}
+\label{fig:bimodal-schematic}
+\end{figure}
+
+\subsection{Peak B: the mouth-edge pile-up}
+\label{sec:bimodal-mouth}
+
+No large-P\'eclet approximation is needed. Retain the full second-order operator
+\[
+L_m[N]:=DN_{yy}-vN_y-m(y)N,
+\qquad
+L_m[N]=-\lambda(y),
+\]
+with $m=m_0$ on $0<y<y_d$ and $m=m_d:=m_0+m_1$ on $y_d<y<y_m$. For either constant-hazard region
+$j\in\{0,d\}$, the homogeneous rates are
+\begin{equation}
+\kappa_{j,\pm}
+=\frac{v\pm\sqrt{v^2+4Dm_j}}{2D},
+\qquad
+\kappa_{j,+}>0>\kappa_{j,-}.
+\label{eq:bimodal-kappa-regions}
+\end{equation}
+
+The exact finite-interval Green's function can be constructed from two homogeneous solutions. Let
+$u$ satisfy the left no-flux condition $J_u(0)=0$ and let $w$ satisfy the mouth condition
+$J_w(y_m)=0$, where $J_f=vf-Df_y$. In the regions adjacent to their respective boundaries they may be
+normalized as
+\begin{equation}
+\begin{aligned}
+u(y)&=e^{\kappa_{0,+}y}
+-\frac{\kappa_{0,-}}{\kappa_{0,+}}e^{\kappa_{0,-}y},
+&&0\le y\le y_d,\\
+w(y)&=e^{\kappa_{d,+}(y-y_m)}
+-\frac{\kappa_{d,-}}{\kappa_{d,+}}e^{\kappa_{d,-}(y-y_m)},
+&&y_d\le y\le y_m.
+\end{aligned}
+\label{eq:bimodal-boundary-modes}
+\end{equation}
+Continue $u$ into the death zone and $w$ into the baseline region by imposing continuity of density
+and flux at $y_d$. With the Wronskian $W(s)=u(s)w'(s)-u'(s)w(s)$, the resulting boundary-corrected
+kernel is
+\begin{equation}
+G_f(y,s)
+=-\frac{1}{D\,W(s)}
+\begin{cases}
+u(y)w(s), & y\le s,\\[2pt]
+u(s)w(y), & y\ge s,
+\end{cases}
+\qquad
+N(y)=\int_0^{y_m}G_f(y,s)\lambda(s)\,ds.
+\label{eq:bimodal-finite-green}
+\end{equation}
+It obeys $L_mG_f=-\delta(y-s)$, both no-flux conditions, and the correct matching conditions at the
+death-zone interface. It also retains an arbitrary distributed source
+$\lambda=\lambda_{\rm rim}+\lambda_g$.
+
+The mouth value is therefore determined by the full source distribution,
+\begin{equation}
+N_{\rm peak}^{\rm mouth}:=N(y_m)
+=\int_0^{y_m}G_f(y_m,s)
+\big[\lambda_{\rm rim}(s)+\lambda_g(s)\big]\,ds.
+\label{eq:bimodal-mouthpeak}
+\end{equation}
+The boundary condition gives $N_y(y_m)=vN(y_m)/D>0$ whenever $N(y_m)>0$, forcing the profile to rise
+toward the impermeable mouth edge locally. The fast homogeneous scale in the death zone is
+\begin{equation}
+\ell_{\rm mouth}
+=\kappa_{d,+}^{-1}
+=\frac{2D}{v+\sqrt{v^2+4Dm_d}},
+\label{eq:bimodal-mouth-width}
+\end{equation}
+which reduces to $D/v$ only when removal is weak. Elevated $m_d$ shortens this scale and suppresses
+the mouth value. Whether the endpoint rise is a distinct global inner peak is determined by the exact
+integral~\eqref{eq:bimodal-mouthpeak}, rather than by a separate inflow-amplitude approximation.
+
+The impermeable-mouth mechanism of this subsection is, however, \emph{not} the one the data select:
+the measured radial drift reverses sign at an interior radius that coincides with the observed inner
+band, so Peak~B is an interior stagnation point rather than an endpoint rise
+(Section~\ref{sec:bimodal-fit}). The construction above remains the correct treatment of a hard inner
+wall, and the finite-interval kernel~\eqref{eq:bimodal-finite-green} is still what a no-flux boundary
+requires; it is the physical assumption of a wall, not the mathematics, that the fit rejects.
+
+\subsection{The trough and the bimodality condition}
+
+Between the main gonad contribution and the mouth, the distributed source tails may be small but are
+not identically zero, and the hazard is $m(y)=m_0$ before the death zone and $m_d$ inside it. At any
+stationary point of the full second-order equation, $N_y=0$ and
+\begin{equation}
+D N_{yy}=m(y)N(y)-\lambda(y).
+\label{eq:bimodal-extrema-full}
+\end{equation}
+Thus a stationary point is a local minimum when $mN>\lambda$ and a local maximum when
+$mN<\lambda$. Useful heuristic indicators for a resolved trough are
+\begin{equation}
+y_m-y_g\gtrsim\max\!\big(w_g,\ \ell_0,\ \ell_{\rm mouth}\big)
+\quad\text{and}\quad
+m(y_{\rm trough})N_{\rm trough}>\lambda(y_{\rm trough}).
+\label{eq:bimodal-condition}
+\end{equation}
+Here
+$\ell_0=\max(\kappa_{0,+}^{-1},|\kappa_{0,-}|^{-1})$ is the larger baseline neuron-transport length.
+These scale and curvature inequalities do not by themselves prove bimodality. The exact test is to
+evaluate~\eqref{eq:bimodal-finite-green} and verify an outer stationary maximum
+($N_y=0$, $N_{yy}<0$), a subsequent stationary minimum ($N_y=0$, $N_{yy}>0$), and a distinct
+mouth-edge rise.
+
+\subsection{Curvature-corrected radial derivation}
+\label{sec:bimodal-curv}
+
+The flat equation~\eqref{eq:bimodal-steady} is accurate only when the relevant radial length scales
+are small compared with the local radius. Retaining cylindrical geometry, radial symmetry and the
+inward velocity $v_r=-v$ gives
+\begin{equation}
+0=
+D\left(N_{rr}+\frac{1}{r}N_r\right)
++vN_r+\frac{v}{r}N-m(r)N+\lambda(r).
+\label{eq:bimodal-curv-r}
+\end{equation}
+Equivalently, with $y=R-r$ and $r=R-y$,
+\begin{equation}
+0=
+D N_{yy}
+-\left(v+\frac{D}{r}\right)N_y
++\left(\frac{v}{r}-m(y)\right)N+\lambda(y).
+\label{eq:bimodal-curv-y}
+\end{equation}
+This can be written in conservative form as
+\begin{equation}
+0=-\frac{1}{r}\frac{\partial}{\partial y}\!\left(rJ_y\right)-mN+\lambda,
+\qquad
+J_y=vN-DN_y.
+\label{eq:bimodal-curv-flux}
+\end{equation}
+Thus $2\pi rJ_y$ is the total inward flux through a circle. Even if that total flux is constant,
+the areal density tends to rise inward as the circumference decreases; the terms proportional to
+$1/r$ are this geometric focusing.
+
+\paragraph{Curved source profiles and the gonad peak.}
+The rim contribution to the maturation rate is now
+\begin{equation}
+\lambda_{\rm rim}^{\rm curv}(y)
+=c_{\rm diff}P_{\rm rim}^{\rm curv}(y)
+\approx \lambda_R
+\exp\!\left[-\int_0^y\gamma_{\rm curv}(R-s)\,ds\right],
+\label{eq:bimodal-lambda-curv}
+\end{equation}
+with $\gamma_{\rm curv}$ from~\eqref{eq:gamma-curv}; the gonad contribution is obtained from the same
+curved progenitor operator with a ring source at $r_g$. To expose the local effect on the observed
+gonad band, freeze the coefficients of~\eqref{eq:bimodal-curv-y} at $r_g$. In a region with constant
+hazard $m_0$, modes $e^{\kappa y}$ have rates
+\begin{equation}
+\kappa_\pm(r)
+=
+\frac{v+D/r\ \pm\sqrt{(v-D/r)^2+4Dm_0}}{2D}.
+\label{eq:bimodal-kappa-curv}
+\end{equation}
+For a distributed curved maturation profile
+$\lambda_g^{\rm curv}(y')=c_{\rm diff}(y')P_g^{\rm curv}(y')$, the corresponding observed component is
+\begin{equation}
+\begin{aligned}
+N_{\rm gonad}^{\rm curv}(y)
+&=\int_0^{y_m}G_{\rm curv}(y,y')\,\lambda_g^{\rm curv}(y')\,dy',\\
+G_{\rm curv}(y,y')
+&\approx
+\frac{1}{\sqrt{(v-D/r')^2+4Dm_0}}
+\begin{cases}
+e^{\kappa_+(r')(y-y')}, & y\le y',\\[2pt]
+e^{\kappa_-(r')(y-y')}, & y\ge y',
+\end{cases}
+\qquad r'=R-y',
+\end{aligned}
+\label{eq:bimodal-Ngonad-curv}
+\end{equation}
+where the second line is a local frozen-coefficient approximation to the curved Green's function;
+the quantitatively complete kernel must also impose the finite boundary conditions. Where
+$m_0>v/r'$, one has $\kappa_+(r')>0>\kappa_-(r')$, so each source element contributes a two-sided
+decaying response. Their integral can form a peak near $r_g$, but its location and width follow from
+the full distributed convolution. Where $m_0\le v/r'$, geometric focusing is at least as strong as
+baseline removal and the inward branch need not decay locally, making an inward displacement or loss
+of a distinct gonad maximum possible.
+
+\paragraph{Curved interior transport, trough and mouth layer.}
+Retaining diffusion, let $G_{\rm curv}^f(y,s)$ denote the finite-interval Green's function of the
+variable-coefficient operator in~\eqref{eq:bimodal-curv-y}, with the no-flux conditions at the rim and
+mouth and density/flux matching at $y_d$. The complete linear solution has the exact representation
+\begin{equation}
+N(y)=\int_0^{y_m}G_{\rm curv}^f(y,s)\lambda(s)\,ds.
+\label{eq:bimodal-finite-green-curv}
+\end{equation}
+Unlike the frozen kernel in~\eqref{eq:bimodal-Ngonad-curv}, this kernel is not translation invariant
+and generally must be obtained from matched fundamental solutions or a numerical boundary-value
+solve. At an interior stationary point, however, the full curved equation gives the exact relation
+\begin{equation}
+D N_{yy}
+=\left(m(y)-\frac{v}{r(y)}\right)N(y)-\lambda(y).
+\label{eq:bimodal-extrema-curv}
+\end{equation}
+Thus a curved-profile minimum requires
+$[m(y)-v/r(y)]N(y)>\lambda(y)$ at that stationary point. The $v/r$ term represents geometric
+focusing and makes a death-carved trough harder to sustain than in the flat model.
+
+At the mouth, let $m_d=m_0+m_1$ and freeze the coefficients at $r_m$. The boundary-layer modes are
+given by~\eqref{eq:bimodal-kappa-curv} with $r=r_m$ and $m_0$ replaced by $m_d$. Writing
+$N=Ae^{\kappa_+(y-y_m)}+Be^{\kappa_-(y-y_m)}$, impermeability gives
+\begin{equation}
+(v-D\kappa_+)A+(v-D\kappa_-)B=0.
+\label{eq:bimodal-mouth-curv-bc}
+\end{equation}
+The corresponding curved mouth scale is
+\[
+\ell_{\rm mouth}^{\rm curv}
+=
+\frac{2D}{
+v+D/r_m+\sqrt{(v-D/r_m)^2+4Dm_d}
+}.
+\]
+It tends to~\eqref{eq:bimodal-mouth-width} as $r_m\to\infty$, and tends further to $D/v$ only for weak
+removal. Curvature strengthens the inward concentration through the factor $1/r$, while elevated
+near-mouth death shortens this scale and reduces the amplitude.
+
+Consequently, the flat result is recovered when $r$ is much larger than all source and transport
+length scales.
+Outside that limit the same anatomical mechanisms can still produce two bands, but the quantitative
+bimodality test must use~\eqref{eq:bimodal-curv-y}: the rim and gonad tails are no longer pure
+exponentials, the trough is controlled by $m-v/r$, and both peak heights and apparent locations can
+receive curvature corrections.
+
+\subsection{Nonlinear closure: homeostatic set point and the two animals}
+
+With density-dependent death $m=m_0(r)+m_1\rho$ (Section~\ref{sec:death}), the no-transport reference
+capacity at each radius solves
+$\lambda(r)=[m_0(r)+m_1N_{\rm loc}^\ast(r)]N_{\rm loc}^\ast(r)$. When transport remains active, the
+actual steady profile instead solves the nonlinear version of~\eqref{eq:bimodal-curv-y},
+\[
+0=
+D N_{yy}
+-\left(v+\frac{D}{r}\right)N_y
++\frac{v}{r}N+\lambda
+-\big[m_0(r)+m_1N\big]N,
+\]
+with both no-flux boundary conditions. Density-dependent removal still stabilizes a global bimodal
+set point, but the peaks need not equal their local reference capacities: convergent transport raises
+them and divergent transport lowers them. The slow inward creep of the outer band
+(Section~\ref{sec:growth}) can ride on top of this quasi-steady profile. This also distinguishes the
+two animals: homeostasis~1's mouth peak monotonically depletes (transported supply below near-mouth
+removal, still relaxing toward the set point), whereas homeostasis~2's is stable. Neither pulses, so
+discrete bursts are excluded.
+
+\subsection{Empirical test and mechanism assignment}
+\label{sec:bimodal-data}
+
+We tested the picture directly on the two homeostasis tracking datasets (mouth-centered radius $r$ in
+microns, gap-corrected real time in hours). For sliding time windows we formed the standing
+\emph{areal} density $n(r)\propto f(r)/(2\pi r)$, where $f(r)$ is a kernel estimate of the radial
+coordinate and $1/(2\pi r)$ is the isotropic annulus Jacobian, and tracked each band separately. Both
+animals show two persistent bands over the entire $\sim\!100~\mathrm{h}$ record (bimodal in $\ge78\%$
+of windows):
+\begin{itemize}
+\item an \textbf{inner band} essentially stationary in radius (homeostasis~1
+$\approx280~\mu$m; homeostasis~2 $\approx370~\mu$m, slope $+0.04~\mu$m/h, $p=0.87$), located at the
+\emph{mouth edge} --- the inner edge of the tracked annulus ($r_m\approx200$--$220~\mu$m), well inside
+the gonad ring, and present in the raw radial counts (not a $1/r$ artifact);
+\item an \textbf{outer band} coincident with the \emph{gonad ring} ($r_g\approx733$/$811~\mu$m from
+\texttt{gonads.csv}) that creeps slowly inward at $\approx1.5$--$3~\mu$m/h (homeostasis~1
+$-1.5~\mu$m/h, $\rho=-0.91$; homeostasis~2 $-3.2~\mu$m/h, $\rho=-1.0$; both $p<10^{-3}$), a total shift
+of only $\sim\!150$--$300~\mu$m.
+\end{itemize}
+These observations map onto the derivation term by term: the outer band is a maturation-source peak
+(Peak~A), the inner band is an inner accumulation point (Peak~B), and the outer band's slow inward
+creep is the slow-growth drift of Section~\ref{sec:growth}. The \emph{identification} of the two
+anatomical features named here does not survive the quantitative fit of
+Section~\ref{sec:bimodal-fit}: on the time-averaged areal profile the outer band sits at
+$842$/$941~\mu$m rather than at $r_g$, matching the observed appearance band
+($934$/$1117~\mu$m) displaced inward by drift, and the inner band matches the measured drift
+stagnation radius ($293$/$350~\mu$m) rather than the mouth edge ($222$/$198~\mu$m). The band
+\emph{dynamics} reported in this section are unaffected. In homeostasis~1 the mouth-edge amplitude and inner
+cell fraction decline \emph{monotonically} ($\rho=-0.97$/$-0.98$, $p<10^{-3}$), consistent with
+near-mouth death depleting an under-capacity pile-up; homeostasis~2 is stable. There is no burst
+signature: no repeated peaks spawned at the rim, no inward-marching rings, and the disappearance is a
+one-time depletion, not a pulse. Discrete birth bursts are therefore excluded.
+
+\subsection{Fitting recipe and remaining discriminators}
+
+The steady profile is fit as a superposition $N_{\rm ss}(r)=N_{\rm rim}(r)+N_{\rm gonad}(r)
++N_{\rm mouth}(r)$ from~\eqref{eq:bimodal-lambda}--\eqref{eq:bimodal-mouthpeak}:
+\begin{enumerate}
+\item fix $r_g$ from \texttt{gonads.csv}, $r_m$ from the inner annulus edge, and $R$ from the rim;
+\item obtain $v,D$ from the observed-cell polar SDE fits and $v_P,D_P,c_{\rm diff}$ (hence $\gamma$)
+from the particle-ADR birth-fan fit (Section~\ref{sec:homeostasis} and the 2026-08-26 calibration);
+these parameters determine the exact rates $\kappa_{j,\pm}$ and
+$\ell_{\rm mouth}$;
+\item fit the amplitudes/rates $\{\lambda_R,\lambda_g,m_0,m_1\}$ and the death-zone width $r_d$ to the
+time-averaged $n(r)$;
+\item validate against the \emph{dynamics}: the predicted mouth-peak relaxation (deplete vs.\ stable)
+should reproduce homeostasis~1 vs.\ homeostasis~2.
+\end{enumerate}
+Two mechanistic alternatives remain degenerate with the above at the level of the standing profile: the
+mouth pile-up could equally arise from migration stagnation $v(r)\to0$ near the mouth (rather than a
+hard no-flux wall), and a banded maturation $c_{\rm diff}(r)$ could contribute to the peaks. They are
+separable by further measurements: a dip in cell speed coincident with a density peak favors migration
+stagnation; structure in the \emph{appearance events} themselves (not only standing density) favors
+banded maturation over a smooth propagated source, though it cannot by itself say whether the band is
+in $c_{\rm diff}$ or in $P$, since only their product is observed; and removal of the outer peak under
+gonad ablation would confirm the gonad source.
+Section~\ref{sec:bimodal-fit} carries out this fit. Both discriminators come down on the same side:
+the data select migration stagnation and a banded maturation source, not the hard wall and not the
+gonad ring, so the assignments assumed in
+Sections~\ref{sec:bimodal-data}--\ref{sec:bimodal-mouth} require the revisions listed there.
+
+\subsection{Fitting the two homeostasis animals}
+\label{sec:bimodal-fit}
+
+The recipe above was executed on both homeostasis datasets. Steps 1--2 fix the geometry and transport
+from the data (Table~\ref{tab:fit-inputs}); step 3 fits $\{\lambda_R,\lambda_g,m_0,m_1,r_d\}$ to the
+time-averaged areal density $n(r)$ by nonlinear least squares, with the amplitudes obtained by
+projection at each $(m_0,m_1,r_d)$ because $N$ is linear in them; step 4 compares the predicted
+mouth-band relaxation with the observed one. Because the flat balance with a position-dependent drift
+is no longer constant-coefficient, the profile is obtained from a direct banded solve of
+\eqref{eq:bimodal-steady} in conservative form rather than from the closed-form
+kernel~\eqref{eq:bimodal-finite-green}; the solver reproduces that kernel where both apply.
+Progenitor transport is taken from the homeostasis1--regen1 particle-ADR fit
+($v_P=1.00~\mu{\rm m}/{\rm h}$, $D_P=194~\mu{\rm m}^2/{\rm h}$, $c_{\rm diff}=k=0.028~{\rm h}^{-1}$),
+not from an independent $c_{\rm diff}$ scan.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcc}
+\hline
+step 1--2 input (held fixed) & homeostasis~1 & homeostasis~2\\
+\hline
+rim radius $R$ (bulb median) & $1188~\mu$m & $1361~\mu$m\\
+mouth edge $r_m$ (1st pct.\ of tracked $r$) & $222~\mu$m & $198~\mu$m\\
+gonad ring $r_g$ (median, IQR) & $733$ ($690$--$769$) $\mu$m & $811$ ($751$--$881$) $\mu$m\\
+neuron diffusion $D$ (variance-vs-lag slope) & $104.5~\mu{\rm m}^2/$h & $99.8~\mu{\rm m}^2/$h\\
+mean inward drift $\bar v$ & $+2.08~\mu$m/h & $+3.27~\mu$m/h\\
+drift range over $r$ & $-3.7$ to $+4.5~\mu$m/h & $-1.0$ to $+4.7~\mu$m/h\\
+stagnation radius $r_{\rm stag}$ ($v=0$) & $293~\mu$m & $350~\mu$m\\
+appearance radius, mean $\pm$ s.d.\ ($P\!\to\!N$) & $934\pm123~\mu$m ($n=238$) & $1117\pm170~\mu$m ($n=206$)\\
+\quad i.e.\ inside the rim by & $254~\mu$m & $244~\mu$m\\
+progenitor $v_P$, $D_P$, $c_{\rm diff}$ (particle ADR) & \multicolumn{2}{c}{$1.00~\mu$m/h, $194~\mu{\rm m}^2/$h, $0.028~{\rm h}^{-1}$}\\
+\hline
+\end{tabular}
+\caption{Inputs fixed by steps 1--2 of the recipe. The drift field is the mean one-frame radial
+increment in radial bins, jump-flagged frames excluded; $D$ is half the slope of
+${\rm Var}[\Delta r(\tau)]$ against $\tau$, which is insensitive to localization noise. The appearance
+radius is the radius at first detection of each track (excluding tracks present at the start) --- the
+$P\!\to\!N$ maturation event, not a cell division --- and it independently reproduces the parametric
+birth-front fit for homeostasis~1 (mean $r^\ast=929~\mu$m, $\sigma=121~\mu$m).}
+\label{tab:fit-inputs}
+\end{table}
+
+Two of these fixed inputs already contradict the assumed structure. First, the drift is not a
+single inward speed: it \emph{reverses sign} at $r_{\rm stag}=293$/$350~\mu$m, being outward inside
+that radius and inward outside it, so transport converges on an interior stagnation circle.
+Second, the observed maturation flux is neither rim-anchored nor gonad-anchored: cells first become
+visible in a band $\approx250~\mu$m inside the rim in both animals, well outside $r_g$.
+
+\paragraph{What the appearance band is, and is not.} Progenitor divisions are not observable, and the
+band above is not a claim about them. The measured quantity is the radius at which each track is
+\emph{first detected}, i.e.\ the $P\!\to\!N$ maturation event, which is exactly the source term
+$\lambda=c_{\rm diff}P$ of~\eqref{eq:lambda} that drives the observed-cell
+equation~\eqref{eq:observed-pde}. Using it as $\lambda$ is therefore the most direct available
+measurement of the source, not a substitute for one; what the anatomical variants do instead is
+\emph{predict} the same $\lambda$ by propagating an assumed progenitor source through the progenitor
+transport.
+
+Four checks argue the band is not a tracking artifact. Appearance radii are strongly distinguishable
+from the standing density ($n(r)$-weighted radii; two-sample KS $D=0.38$/$0.48$, $p<10^{-30}$), so they
+are not re-detections sampling the existing population. Every appearing track is long-lived (all but
+one persists $\ge40$ frames), so short spurious fragments contribute nothing. The band is insensitive
+to the start-frame cutoff, moving only from $934$ to $920~\mu$m and $1117$ to $1111~\mu$m as the cutoff
+is raised from frame~2 to frame~60. And only $3.8\%$/$6.8\%$ of appearances lie within $50~\mu$m of the
+rim, so it is an interior band rather than a segmentation-edge effect.
+
+What the band cannot settle is which factor of $\lambda=c_{\rm diff}P$ carries the structure, since
+only the product is observable. Section~\ref{sec:bimodal} takes $c_{\rm diff}$ spatially constant, so a
+band in $\lambda$ implies a band in $P$: a progenitor population accumulating $\approx250~\mu$m inside
+the rim. A spatially peaked maturation hazard acting on a differently distributed progenitor pool would
+produce an identical $\lambda$, and no observation of the detected compartment can separate the two.
+The mechanism statements below are accordingly statements about $\lambda$; reading them as statements
+about where progenitors sit requires the constant-$c_{\rm diff}$ assumption.
+
+Accordingly three variants of the flat model were fit, differing only in the drift and source
+structure (Table~\ref{tab:fit-results}, Figure~\ref{fig:bimodal-fit}).
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcccc}
+\hline
+ & \multicolumn{2}{c}{homeostasis~1 $R^2$} & \multicolumn{2}{c}{homeostasis~2 $R^2$}\\
+variant & flat & curved & flat & curved\\
+\hline
+recipe as written: constant $\bar v$, rim $+$ gonad & $0.355$ & $0.388$ & $0.660$ & $0.626$\\
+measured $v(r)$, rim $+$ gonad & $0.605$ & $0.697$ & $0.672$ & $0.580$\\
+measured $v(r)$, measured $\lambda$ (appearance band) & $0.777$ & $\mathbf{0.793}$ & $\mathbf{0.764}$ & $0.625$\\
+\hline
+\end{tabular}
+\caption{Step-3 fit quality for the flat balance~\eqref{eq:bimodal-steady} and the
+curvature-corrected balance~\eqref{eq:bimodal-curv-y}, each at the particle-ADR maturation
+rate $c_{\rm diff}=k=0.028~{\rm h}^{-1}$. A scan around that value still finds that larger
+$c_{\rm diff}$ monotonically worsens the anatomical-source variants and does not enter the
+measured-$\lambda$ variant. Doubling $D_P$ relative to the earlier placeholder
+($101\to194~\mu{\rm m}^2/{\rm h}$) moves anatomical $R^2$ by $\lesssim0.02$ and does not change
+the ranking: the measured appearance band remains the best source model in all four cases, and the
+measured drift field beats a constant drift in all four. Curvature,
+however, does not act consistently: it improves homeostasis~1 and degrades homeostasis~2.}
+\label{tab:fit-results}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.99\textwidth]{outputs/birth_fan_adr/homeostasis_profile_fit_homeostasis1.pdf}
+\includegraphics[width=0.99\textwidth]{outputs/birth_fan_adr/homeostasis_profile_fit_homeostasis2.pdf}
+\caption{Step-3 fits under the flat balance (left) and the curvature-corrected balance (centre), with
+the measured drift field (right), for the two homeostasis animals. In the flat balance the recipe as
+written (orange) cannot hold a band away from the mouth: with a single inward $\bar v$ the profile is
+a monotone transit plateau, and the fit degenerates to a very thin, very lethal near-mouth zone
+($m_1\approx0.36$/$0.58~{\rm h}^{-1}$ at $r_d\to r_m$) with the gonad amplitude at zero. Substituting
+the measured drift field (blue) recovers an inner band at the stagnation radius in both geometries.
+Replacing the assumed anatomical sources with the measured appearance band (red) additionally fixes the
+density deficit near the rim, which a rim-anchored source cannot produce. Curvature sharpens the
+homeostasis~1 outer band into the right position but flattens the homeostasis~2 transit region too
+much, which is where that animal's $R^2$ is lost.}
+\label{fig:bimodal-fit}
+\end{figure}
+
+\paragraph{Boundary treatment.} Every fit imposes the no-flux conditions rather than assuming them
+away, in both geometries: the discrete operator carries second-order one-sided rows for
+$J=vN-DN_y=0$ at the rim and at the mouth edge. Two checks confirm this is what is actually solved.
+Global conservation, which holds only if both boundary rows are correct --- $\int(\lambda-mN)\,dy=0$
+flat and $\int(\lambda-mN)\,2\pi r\,dr=0$ curved --- is satisfied to a relative $10^{-5}$--$10^{-6}$,
+and the residual boundary flux is $\lesssim10^{-4}$ (rim) and $\lesssim10^{-2}$ (mouth) of the largest
+interior flux. For the anatomical variants the progenitor problem is solved with the same operator,
+the rim source entering as an imposed boundary flux $J(0)=\lambda_R$ (recovered to four decimals) and
+the gonad source as a ring at $y_g$; in the flat case this reproduces the closed-form reflecting-rim
+kernel~\eqref{eq:half-line-green}, and in the curved case it stands in for the kernel that is not
+available in closed form.
+
+The one ingredient with no boundary correction was the measured appearance density, whose kernels placed
+$0.8\%$ (homeostasis~1) and $4.0\%$ (homeostasis~2) of their mass outside the rim, where no cell can
+appear. Reflecting it at the rim --- the source-side counterpart of the no-flux condition --- is used
+throughout below. It raises $R^2$ by $0.002$ and $0.02$ respectively and leaves the fitted parameters
+and both band positions unchanged, including the homeostasis~2 outer band at $787~\mu$m. That band's
+misplacement is therefore a transport failure and not a source-boundary artifact.
+
+\paragraph{What the fit establishes.} For the preferred source model the fitted parameters are
+\begin{center}
+\begin{tabular}{lcccc}
+\hline
+ & \multicolumn{2}{c}{homeostasis~1} & \multicolumn{2}{c}{homeostasis~2}\\
+ & flat & curved & flat & curved\\
+\hline
+$m_0$ (${\rm h}^{-1}$) & $0.0064$ & $0.0111$ & $0.0078$ & $0.0115$\\
+$m_1$ (${\rm h}^{-1}$) & $0.0052$ & $0.0041$ & $\to0$ & $\to0$\\
+$r_d$ ($\mu$m) & $370$ & $396$ & --- & ---\\
+\hline
+\end{tabular}
+\end{center}
+with $r_d$ unidentified wherever $m_1\to0$. Three checks are independent of the profile being fit.
+\begin{itemize}
+\item \textbf{Baseline hazard.} The constant-hazard death fit of Section~\ref{sec:death} gives
+$0.0022$ per frame, i.e.\ $0.0066~{\rm h}^{-1}$ at the $0.33$~h frame interval of these recordings.
+The flat profile fit returns $m_0=0.0064$ and $0.0078~{\rm h}^{-1}$ without using any death data,
+which looks like a clean independent confirmation --- but it is not robust: the curved fit returns
+$0.0111$ and $0.0115~{\rm h}^{-1}$, i.e.\ $1.7$--$1.8\times$ the death-data value. The reason is
+structural. Curvature contributes $+({v}/{r})N$, a source-like focusing term, so restoring it forces a
+compensating increase in $m_0$ of order $v/r\approx0.0024$--$0.0043~{\rm h}^{-1}$ --- which is the
+shift observed. The flat agreement was therefore partly an artifact of the missing focusing term, and
+the correct balance leaves a genuine factor-of-two tension between the profile-inferred and the
+track-inferred removal rate.
+\item \textbf{Band positions.} Curved predictions versus observed: inner band $303$ vs $284~\mu$m and
+outer band $864$ vs $842~\mu$m for homeostasis~1 (the outer band is slightly better placed than the
+flat model's $859~\mu$m); inner $379$ vs $365~\mu$m for homeostasis~2. The one clear failure survives
+curvature: the homeostasis~2 outer band is predicted at $787~\mu$m against $941~\mu$m observed,
+because its wide appearance band ($\pm170~\mu$m) is advected too far inward by the fitted transport.
+\item \textbf{Step-4 dynamics.} Homeostasis~1 needs an elevated near-mouth zone in both geometries,
+and the hazard it implies at the inner band --- $0.0116~{\rm h}^{-1}$ ($\tau=86$~h) flat,
+$0.0153~{\rm h}^{-1}$ ($\tau=65$~h) curved --- brackets the observed inner-band amplitude decay of
+$0.0109~{\rm h}^{-1}$ ($p<10^{-3}$) from above. Homeostasis~2 needs no death zone in either geometry,
+placing its inner band at its set point, and its inner band is observed stable
+($+0.0008~{\rm h}^{-1}$, $p=0.065$). The deplete-versus-stable contrast is therefore reproduced
+robustly, and it is carried by $m_1$.
+\end{itemize}
+
+\paragraph{Two mechanism reassignments.} The fit resolves both degeneracies flagged above, and in
+each case against the assumption made earlier in this section.
+\begin{itemize}
+\item \textbf{Peak~B is a stagnation point, not a mouth wall.} The inner band sits at
+$284$/$365~\mu$m, which matches $r_{\rm stag}=293$/$350~\mu$m and not $r_m=222$/$198~\mu$m. The
+no-flux wall variant places the model peak at the endpoint $r_m$ and requires an implausible
+$m_1\sim0.4$--$0.6~{\rm h}^{-1}$; the measured drift reversal produces a peak at the right radius
+with no death zone at all. This is the speed-based discriminator of Section~\ref{sec:bimodal-mouth},
+and it is stronger than the anticipated ``dip in cell speed'': the drift changes sign.
+\item \textbf{Peak~A is fed by a banded maturation flux, not by the gonad ring.} Cells are observed to
+mature at $934$/$1117~\mu$m, and with inward transport the resulting density band lies just inward of
+that, at $859$/$793~\mu$m predicted against $842$/$941~\mu$m observed. A gonad source at
+$r_g=733~\mu$m cannot produce the homeostasis~1 band at $842~\mu$m, because inward drift can only
+displace a band to smaller radius --- an argument that does not depend on the geometry used, and
+indeed the best curved anatomical fit still puts that band at $764~\mu$m. The supporting evidence from
+the amplitudes is weaker than the flat fit suggested: the flat fit sets $\lambda_g=0$ in both animals,
+whereas the curved fit retains a subdominant gonad component in homeostasis~1 (about a third of the
+rim amplitude) while still preferring the measured appearance band overall. The reassignment therefore
+rests on the position argument and on $R^2$, not on the exclusion of a gonad contribution. Note that
+this relocates the \emph{maturation} band; whether the progenitors feeding it are also banded there, or
+are broadly distributed with a locally elevated $c_{\rm diff}$, is the degeneracy noted above.
+\end{itemize}
+
+\paragraph{What curvature changes.} Restoring the two terms dropped in going
+from~\eqref{eq:bimodal-curv-y} to~\eqref{eq:bimodal-steady} --- the extra inward advection $D/r$ and
+the focusing $v/r$ --- is a small correction in advection ($D/r\approx0.1~\mu$m/h against
+$v\sim2$--$4~\mu$m/h) but not in the reaction balance, where $v/r=0.0024$ and $0.0043~{\rm h}^{-1}$ at
+the outer band was already $38\%$ and $54\%$ of the flat $m_0$. The consequences are mixed rather than
+a clean improvement.
+\begin{itemize}
+\item The two animals disagree about which balance fits better: homeostasis~1 improves
+($R^2:0.777\to0.793$, with the outer band moving to the correct radius) while homeostasis~2 degrades
+substantially ($0.764\to0.625$). Curvature flattens the transit region, which suits homeostasis~1's
+deep trough (observed contrast $0.48$) and overshoots homeostasis~2's shallow one ($0.68$).
+\item Because focusing acts as a distributed source, it is absorbed by $m_0$, which roughly doubles
+and thereby breaks the flat fit's agreement with the death data. Since the curved balance is the
+correct one for the areal density that the $1/(2\pi r)$ conversion produces, the honest reading is
+that the profile-inferred hazard is about twice the track-inferred one and the discrepancy needs an
+explanation --- most plausibly that observed disappearances undercount removal, or that a source of
+inward loss other than $m$ (flux through the mouth boundary, which the no-flux condition forbids) is
+missing from the model.
+\item Curvature does not disturb the two mechanism assignments above. The inner band sits at
+$r_{\rm stag}$ and the outer band just inward of the measured appearance band in both geometries, and the
+measured drift field beats a constant drift in all four animal--geometry combinations.
+\end{itemize}
+The remaining structural gap is no longer the flat approximation but the homeostasis~2 outer band,
+which no variant places correctly: its appearances are spread over $\pm170~\mu$m and the fitted transport
+carries the resulting density $150~\mu$m too far inward. This points at either a radius-dependent
+maturation delay or an outward-biased drift near the rim that the one-frame increments do not resolve.
+
+\section{Main conclusions}
+
+\begin{enumerate}
+\item \textbf{Homeostasis under constant source production gives a steady radial tail.}
+In the flat approximation,
+\[
+P_{\rm ss}(y)\propto e^{-\gamma y},
+\qquad
+\gamma
+=
+\frac{-v_P+\sqrt{v_P^2+4D_P c_{\rm diff}}}{2D_P}.
+\]
+Thus the homeostasis animal should not show a clean moving front under constant source production;
+it should show a stable spatial profile.
+
+\item \textbf{Curvature makes the steady tail non-exponential globally.}
+The curvature-corrected local decay rate is
+\[
+\gamma_{\rm curv}(r)
+=
+\frac{
+-\left(v_P+\frac{D_P}{r}\right)
++
+\sqrt{\left(v_P-\frac{D_P}{r}\right)^2+4D_P c_{\rm diff}}
+}{2D_P}.
+\]
+The approximate steady state is
+\[
+P_{\rm ss}(y)\approx A
+\exp\left[-\int_0^y\gamma_{\rm curv}(R-s)\,ds\right].
+\]
+
+\item \textbf{Ablation does not wipe progenitors; a joint $(S,v_P)$ step makes the fan.}
+Detected neurons are cleared, but $P(y,t_0)=P_{\rm ss}^{(0)}(y)$ is continuous. A source-only step
+leaves a rim-heavy leftover pool maturing in place and a slow excess traveling at $v_{P,0}$. The
+observed fan requires $S_1\ge S_0$ \emph{and} $v_{P,1}>v_{P,0}$. The excess $w$ then obeys
+\[
+w_\tau = D_P w_{yy}-v_{P,1}w_y-c_{\rm diff}w+\Delta S\,\delta(y)-\Delta v\,\partial_y P_{\rm ss}^{(0)},
+\]
+i.e.\ new injection plus a sweep of the surviving pool. Equivalently
+$P=P_{\rm ss}^{(1)}+\phi$ with $\phi(y,0)=P_{\rm ss}^{(0)}-P_{\rm ss}^{(1)}$.
+
+\item \textbf{The early post-ablation front speed estimates regeneration drift $v_{P,1}$.}
+In the flat approximation,
+\[
+v_{\rm front}\approx v_{P,1}.
+\]
+With curvature,
+\[
+v_{\rm front}\approx v_{P,1}+\frac{D_P}{R}
+\]
+near the boundary, and more generally
+\[
+v_{\rm front}(r)\approx v_{P,1}+\frac{D_P}{r}.
+\]
+Homeostatic $v_{P,0}$ is a different, slower parameter, read from the non-ablated animal.
+
+\item \textbf{The early front width estimates hidden-progenitor diffusion.}
+Both approximations give, at leading order,
+\[
+\sigma^2(t)\approx 2D_P(t-t_0).
+\]
+Thus the slope of fitted $\sigma^2(t)$ gives an estimate of $2D_P$.
+
+\item \textbf{The observed birth fan is the maturation flux of surviving plus new progenitors.}
+The model prediction for observed births is always
+\[
+\lambda(y,t)=c_{\rm diff}(y,t)P(y,t).
+\]
+Post-ablation this is $c_{\rm diff}[P_{\rm ss}^{(0)}+w]$, so changes in the fan can reflect the
+joint step $(v_{P,1}-v_{P,0},\,\Delta S)$, diffusivity $D_P$, or $c_{\rm diff}$ itself.
+
+\item \textbf{Homeostasis is a slow-growth quasi-steady state, not a strict steady state.}
+The net cell number obeys the global balance $d\mathcal{N}/dt=B-\Delta$, with $B=\int\lambda\,dA$ the
+integrated birth fan and $\Delta=\int mN\,dA$ the integrated death. Slow growth corresponds to
+$0<B-\Delta\ll B$, obtained with a lower source $S_0<S_1$ and a nonzero death rate. If the growth
+enlarges the domain, the rim-comoving equation acquires an effective drift
+$v_P^{\rm eff}=v_P+\dot R$, giving a slightly shallower rim-referenced tail; if instead the geometry is
+fixed, growth appears as a slow rise in fan amplitude with a nearly stationary front.
+
+\item \textbf{Death is position-, density-, and age-structured.}
+An age-resolved (McKendrick--von Foerster) observed compartment with the proportional hazard
+$m=m_0\,e^{-\alpha_r(r-\bar r)}e^{\alpha_\rho(\rho-\bar\rho)}e^{\alpha_a a}$
+($\alpha_r,\alpha_\rho,\alpha_a>0$) reproduces the fitted signs (more death near the mouth, with
+crowding, and increasing with age). Density-dependent death makes the observed equation logistic, with
+a local carrying capacity $N^\ast(\bm{r})$ set by the local birth deposition $\lambda(\bm{r})$; this
+supplies the homeostatic set point and explains why growth slows as $N\to N^\ast$. Because density is
+highest near the mouth, radial and density dependence of death are partly collinear; an anatomical
+mouth sink ($m$ depending on $r$ but not $\rho$) is the discriminating alternative.
+
+\item \textbf{The homeostatic bimodal profile is a two-source, mouth-boundary steady state.}
+Solving the full second-order quasi-steady neuron balance~\eqref{eq:bimodal-steady} with rim and gonad
+maturation sources~\eqref{eq:bimodal-lambda}, inward drift, and a near-mouth death zone at an
+impermeable inner boundary~\eqref{eq:bimodal-noflux} can produce two peaks: a distributed gonad-source
+hump (Peak~A near $r_g$) and a mouth-edge rise with exact scale
+$\ell_{\rm mouth}=\kappa_{d,+}^{-1}$ (Peak~B at $r_m$), separated by a source-poor,
+death-dominated trough. The two homeostasis datasets (Section~\ref{sec:bimodal-data}) confirm the
+two-band, one-trough structure and its dynamics: both bands persist over the whole
+$\sim\!100$~h record, the outer one creeping inward slowly ($\approx1.5$--$3~\mu$m/h) as the
+slow-growth drift of Section~\ref{sec:growth}, and in homeostasis~1 the inner band monotonically
+depletes while homeostasis~2's is stable. Discrete bursts are excluded (no inward-marching rings; the
+disappearance is a one-time depletion, not a pulse).
+
+Fitting the profile quantitatively (Section~\ref{sec:bimodal-fit}) keeps this structure but
+\emph{reassigns both peaks}, resolving the two degeneracies in favor of the alternatives rather than
+the anatomy assumed above. The measured radial drift reverses sign at $293$/$350~\mu$m, matching the
+inner band at $284$/$365~\mu$m, so Peak~B is a migration-stagnation point rather than a pile-up
+against the mouth edge at $r_m=222$/$198~\mu$m. Cells are observed to \emph{mature} --- to cross from
+the hidden to the detected compartment, which is the source $\lambda=c_{\rm diff}P$ and not a cell
+division --- in a band $\approx250~\mu$m inside the rim ($934$/$1117~\mu$m), and the outer density band
+lies just inward of it at $842$/$941~\mu$m, so Peak~A
+is a banded maturation source rather than the gonad ring at $733$/$811~\mu$m --- an argument resting on
+the fact that inward drift cannot displace a band outward, which holds in either geometry. With the
+observed source and drift field the model reaches $R^2=0.79$/$0.76$ (curved for homeostasis~1, flat for
+homeostasis~2; the two animals disagree on which balance is better), and the elevated near-mouth zone
+$m_1$ is required for homeostasis~1 and vanishes for homeostasis~2 in both geometries, reproducing the
+deplete-versus-stable contrast. Gonad ablation remains the decisive test of the (now disfavored) gonad
+source. Two quantitative tensions remain. First, the flat fit's baseline hazard
+($0.0064$/$0.0078~{\rm h}^{-1}$) appears to confirm the independent death-data value
+($0.0066~{\rm h}^{-1}$), but this agreement does not survive curvature: the focusing term $+({v}/{r})N$
+acts as a distributed source and forces $m_0$ up to $0.0111$/$0.0115~{\rm h}^{-1}$, roughly twice the
+track-inferred rate. Second, no variant places the homeostasis~2 outer band correctly ($787$ predicted
+against $941~\mu$m), its broad appearance band being advected too far inward. And because only the
+product $c_{\rm diff}P$ is observable, all of this constrains the maturation flux; locating the
+progenitors themselves requires assuming $c_{\rm diff}$ is spatially uniform.
+Imposing the no-flux boundaries exactly (Sections~\ref{sec:half-line-green}
+and~\ref{sec:bimodal-mouth}) leaves both peak locations intact and alters only the near-boundary
+profile, where it predicts a weak rim-adjacent band whose absence in the data bounds $\lambda_R$.
+\end{enumerate}
+
+\end{document}

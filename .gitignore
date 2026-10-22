@@ -7,3 +7,37 @@ venv/
 .DS_Store
 .ipynb_checkpoints/
 
+
+# Claude Code local state
+.claude/settings.local.json
+.claude/*.lock
+
+# Matplotlib caches
+.mplcache/
+.mplconfig/
+
+# LaTeX build artifacts (sources *.tex are tracked)
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Generated figures — regenerate from the scripts
+*.pdf
+*.png
+
+# Generated results folder
+outputs/
+
+# Scratch / debug files
+tmp_*
+
+# Video
+*.m4v
+*.mp4
+*.mov
