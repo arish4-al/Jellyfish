@@ -124,6 +124,20 @@ ANIMAL_CONFIG: Dict[str, dict] = {
         "bulbs": "tentacle_bulbs.csv",
         "exclude_initial_births": True,
     },
+    # Added 2026-12-06: processed from *_results.csv by process_raw_tracks.py (homeostasis3: last
+    # frame, 237, dropped; it holds one cell).
+    "homeostasis3": {
+        "no_mouth": "final_nomouth_processed.csv",
+        "mouth": "homeostasis3_mouth.csv",
+        "bulbs": "homeostasis3_tentacle_bulbs.csv",
+        "exclude_initial_births": True,
+    },
+    "homeostasis4": {
+        "no_mouth": "final_nomouth_processed.csv",
+        "mouth": "homeostasis4_mouth.csv",
+        "bulbs": "homeostasis4_bulbs.csv",
+        "exclude_initial_births": True,
+    },
 }
 
 

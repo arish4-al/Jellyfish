@@ -683,42 +683,107 @@ $v_P+D_P/(R-y)$. That coefficient generates the density $P$. The coordinate $Y$ 
 \eqref{eq:ito-y}, and the two drifts differ by $2D_P/r$. The WKB shape and the frozen early-time
 front stay on the plus-sign expansion of $P$; the particle fits integrate~\eqref{eq:ito-y}.
 
+\subsubsection{Mean-field and It\^o equations side by side}
+\label{sec:full-equations}
+
+The mean-field equations~\eqref{eq:full-pde} and~\eqref{eq:observed-pde} are
+\begin{align*}
+\frac{\partial P}{\partial t}
+&=
+-\nabla\cdot(\bm{v}_P P)
++D_P\Delta P
++b(\bm{r},t)
+-c_{\rm diff}(\bm{r},t)P,
+\\
+\frac{\partial N}{\partial t}
+&=
+-\nabla\cdot(\bm{v}_N N)
++D_N\Delta N
++c_{\rm diff}(\bm{r},t)P
+-m(\bm{r},t)N.
+\end{align*}
+The corresponding It\^o processes for a single progenitor at $\bm{X}_t$ and a single neuron at
+$\bm{Z}_t$ are
+\begin{align}
+d\bm{X}_t
+&=
+\bm{v}_P(\bm{X}_t,t)\,dt
++\sqrt{2D_P}\,d\bm{W}_t,
+\label{eq:ito-P-2d}
+\\
+d\bm{Z}_t
+&=
+\bm{v}_N(\bm{Z}_t,t)\,dt
++\sqrt{2D_N}\,d\bm{B}_t,
+\label{eq:ito-N-2d}
+\end{align}
+with independent Brownian motions $\bm{W}_t$, $\bm{B}_t$ and reflection at the boundary.
+Progenitors are created at rate $b$ and mature at hazard $c_{\rm diff}(\bm{X}_t,t)$; each maturation
+creates a neuron at that position, which is removed at hazard $m(\bm{Z}_t,t)$.
+
 \subsection{Pooled particle fits}
 \label{sec:pooled-fits}
 
 The numbers below are Nelder--Mead fits of the It\^o particle model~\eqref{eq:ito-y} to the pooled
-homeostasis~1+2 and regeneration~1+2 birth fans (seed~$0$). The objective is one forward replicate.
-Counts and $v_{\rm birth}$ in Table~\ref{tab:pooled-fits} are the two-replicate rescore stored with
-each fit.
+homeostasis~1+2 and regeneration~1+2 birth fans. Data targets are $\bar n=(222,340)$ births per
+animal, regeneration $v_{\rm birth}=-1.76\times10^{-3}\,\mathrm{h}^{-1}$, $R=1269\,\mu\mathrm{m}$, and a
+mouth-edge wall at the data quantile $r_{\rm mouth}=253\,\mu\mathrm{m}$. The four animals are
+independent: homeostasis~$i$ and regeneration~$i$ are not the same animal. Table~\ref{tab:pooled-fits}
+lists the earlier fits, each re-scored with the current harness and loss;
+Tables~\ref{tab:fsurv-fits}, \ref{tab:stage-fits} and~\ref{tab:niche-fits} list fits made with them.
 
-Births are scored on the imaging clocks. Homeostasis events are those in a window of length
-$\mathrm{span}_h$ after an $80\,\mathrm{h}$ burn ($150\,\mathrm{h}$ when $\beta>0$ or $\gamma>0$).
-Regeneration events are those with imaging time in $(0,\mathrm{span}_r]$ after the unobserved gap, if
-any. Both are placed in $(t,r/R)$. Let $h$ be the simulated histogram and $n$ the data histogram on
-$18$ time bins by $14$ bins of $r/R\in[0,1]$. Pooled histograms and birth counts are per-animal means;
-the $(t,r/R)$ moments below use every pooled cell. The Poisson piece is
+\paragraph{Scoring harness.}
+Each simulated replicate runs a homeostasis burn, the observed homeostasis window, the ablation, and
+the regeneration window. The burn is $\max(80\,\mathrm{h},\,a_0+6/c_{\rm diff})$, and at least five
+neuron lifetimes ($5/m_N=250\,\mathrm{h}$) when $\beta>0$ or $\gamma>0$, and at least three
+relaxation times of the neuron count ($3N_{\rm target}/S_0\approx350\,\mathrm{h}$) with niche-filling
+maturation~\eqref{eq:niche-hazard}. Replicate $k$ is scored
+against homeostasis animal $k\bmod2$ and regeneration animal $k\bmod2$; this pairing is bookkeeping
+only. A maturation is first seen at that animal's next imaged frame, so maturations inside the four
+overnight $8\,\mathrm{h}$ gaps appear at the next morning frame. Only frames in $(0,t_{\rm last}]$
+count, where $t_{\rm last}$ is that animal's last observed birth. Cells present at the first frame
+are not births. After ablation there is an unobserved $8\,\mathrm{h}$ interval before the first
+regeneration frame; progenitor age keeps running through it, and maturations inside it are cells
+present at the first frame, not births. Progenitors carried across ablation keep their real ages, so a
+delay $a_0$ or a stage count $n_{\rm st}$ (below) applies to them as to new ones.
+
+Let $h$ be the simulated histogram and $n$ the data histogram on $18$ time bins by $14$ bins of
+$r/R\in[0,1]$, for homeostasis and for regeneration separately. The data histogram sums the two
+animals of a condition. With $m$ replicates per animal, the expected pooled count is
+$\lambda_{ij}=\max(h_{ij}/m,\,10^{-2})$, and the histogram term is the Poisson negative
+log-likelihood minus its saturated value (half the deviance),
 \begin{equation}
-\mathrm{NLL}(h,n)
+\Delta(\lambda,n)
 =
-\sum_{ij}\bigl(\lambda_{ij}-n_{ij}\log\lambda_{ij}\bigr),
-\qquad
-\lambda_{ij}=\max(h_{ij},10^{-6}),
-\label{eq:fit-nll}
+\sum_{ij}\Bigl[\lambda_{ij}-n_{ij}+n_{ij}\log\frac{n_{ij}}{\lambda_{ij}}\Bigr],
+\label{eq:fit-dev}
 \end{equation}
-summed separately on the homeostasis and regeneration histograms. Relative count errors are
+with $0\log0=0$. $\Delta$ is zero at a perfect fit and about half the number of bins ($\approx250$
+per condition) at a good one. The regeneration front term compares mean $r/R$ in $10\,\mathrm{h}$
+bins $b$ of imaging time, using every bin with at least five simulated and five data births:
+\begin{equation}
+F_r
+=
+\sum_b\frac{1}{2}\,
+\frac{\bigl(\overline{r/R}{}^{\rm sim}_b-\overline{r/R}{}^{\rm data}_b\bigr)^2}
+{\mathrm{SE}_{b,\rm data}^2+\mathrm{SE}_{b,\rm sim}^2}.
+\label{eq:fit-front}
+\end{equation}
+Relative count errors are
 \begin{equation}
 C_a
 =
 \left(
 \frac{N_a^{\rm sim}-N_a}{\max(N_a,1)}
 \right)^2,
-\qquad a\in\{h,r\}.
+\qquad a\in\{h,r\},
 \label{eq:fit-count}
 \end{equation}
-Mean $r/R$ is averaged in bins of width $\Delta t=\mathrm{span}_h/100$, and variance in bins of width
-$\max(5\Delta t,\mathrm{span}_h/30)$, dropping a variance bin with fewer than two births.
-$v_{\rm birth}$ and $b$ are the ordinary-least-squares slope and intercept of binned mean $r/R$ against
-bin center; $\dot\sigma^2$ is the slope of binned variance. With
+with the data counts multiplied by the number of replicates. Mean $r/R$ is averaged in bins of width
+$\Delta t=\mathrm{span}_h/100$, and variance in bins of width $\max(5\Delta t,\mathrm{span}_h/30)$,
+dropping a variance bin with fewer than two births. $v_{\rm birth}$ and $b$ are the ordinary
+least-squares slope and intercept of binned mean $r/R$ against bin center; $\dot\sigma^2$ is the slope
+of binned variance. With
 \begin{equation}
 \mathrm{rel}(u,u_\ast;s)
 =
@@ -744,36 +809,74 @@ B_h&=3\,\mathrm{rel}(b_h,b_h^{\rm data};s_b),
 B_r&=1.5\,\mathrm{rel}(b_r,b_r^{\rm data};s_b).
 \label{eq:fit-moments}
 \end{align}
-The loss is
+The cells present at the first regeneration frame are the progenitors that matured in the
+unobserved post-ablation interval, since ablation removes every neuron. They are not births, so
+neither $\Delta_r$ nor the moments see them. Their pooled count is $n_g=2$ (one per regeneration
+animal). With $N_g^{\rm sim}$ the pooled simulated count of maturations in that interval, the
+expected pooled count is $\lambda_g=\max(N_g^{\rm sim}/m,\,10^{-2})$, and the \emph{gap term} is the
+same Poisson half-deviance for this one bin,
 \begin{equation}
+G_r
+=
+\lambda_g-n_g+n_g\log\frac{n_g}{\lambda_g}.
+\label{eq:fit-gap}
+\end{equation}
+It is the only part of the loss that measures how many carried-over progenitors mature in the first
+hours after ablation. The loss is
+\begin{equation}
+\begin{split}
 \mathcal{L}
+={}&
+\Delta_h+\Delta_r
++F_r
++w_g\,G_r\\
+&+1.5\,(C_h+C_r)
++2\,(V_h+V_r)
++(D_h+D_r)
++(B_h+B_r),
+\end{split}
+\label{eq:fit-loss}
+\end{equation}
+with $w_g=1$ in Table~\ref{tab:niche-fits} and $w_g=0$ in the earlier tables.
+When $v_{P,1}$ is free and $v_{P,1}<1.05\,v_P$, a penalty $0.5$ is added. With about $500$ histogram
+bins, $\Delta_h+\Delta_r$ dominates and the fit is effectively a likelihood fit. $F_r$ up-weights the
+shape of the regeneration fan, which the histogram alone barely constrains.
+
+The earlier fits (Table~\ref{tab:pooled-fits}, column $\mathcal{L}_{\rm old}$) used one replicate on
+the simulation clock and
+\begin{equation}
+\mathcal{L}_{\rm old}
 =
 0.35\,\frac{\mathrm{NLL}_h+\mathrm{NLL}_r}{N_h+N_r}
 +1.5\,(C_h+C_r)
 +2\,(V_h+V_r)
 +(D_h+D_r)
-+(B_h+B_r).
-\label{eq:fit-loss}
++(B_h+B_r),
+\qquad
+\mathrm{NLL}(h,n)
+=
+\sum_{ij}\bigl(\lambda_{ij}-n_{ij}\log\lambda_{ij}\bigr),
+\label{eq:fit-loss-old}
 \end{equation}
-When $v_{P,1}$ is free and $v_{P,1}<1.05\,v_P$, a penalty $0.5$ is added. The event-averaged mean $r/R$ is
-recorded and is not a term in $\mathcal{L}$. With $n_{\rm rep}$ replicates the data histogram and
-counts are multiplied by $n_{\rm rep}$ before~\eqref{eq:fit-nll}--\eqref{eq:fit-count}; the slopes
-compare the concatenated simulated events with every pooled data cell. The fits in
-Table~\ref{tab:pooled-fits} use $n_{\rm rep}=1$. Data targets are $\bar n=(222,341)$, regeneration
-$v_{\rm birth}=-1.73\times10^{-3}\,\mathrm{h}^{-1}$, $R=1269\,\mu\mathrm{m}$, and a mouth-edge wall at
-the data quantile $r_{\rm mouth}=253\,\mu\mathrm{m}$ (the center-wall rows use $r_{\rm mouth}=0$).
-The baseline
-homeostasis-to-regeneration change is the joint step~\eqref{eq:joint-step}.
+with $\lambda_{ij}=\max(h_{ij},10^{-6})$. Dividing the likelihood by the event count made it nearly
+blind to the overall birth count.
 
-Three further switches were crossed with that step, all on the mouth wall and with an unobserved
-$8\,\mathrm{h}$ interval after ablation and before the first scored regeneration frame (age keeps
-running through the gap; maturations inside it are omitted). A regeneration hazard
-$c_{{\rm diff},1}\ge c_{\rm diff}$ replaces $c_{\rm diff}$ only after the ablation switch. Tying the
-drift sets $v_{P,1}=v_P$. Tying the source sets $S_1=S_0$.
-The delay rows keep a shared waiting time: the hazard is zero until progenitor age $a_0$ and equals
-$c_{\rm diff}$ (or $c_{{\rm diff},1}$ after ablation) thereafter. The steady cohort carried across ablation is already eligible.
-Holding the no-gap parameters fixed and inserting the $8\,\mathrm{h}$ gap, without refitting, raised the
-one-replicate losses from $1.89$, $4.29$, and $3.16$ to $6.80$, $7.56$, and $5.62$.
+\paragraph{Optimizer and held-out score.}
+Parameters are optimized in log space within bounds by repeated Nelder--Mead rounds, each restarted
+from the best point with a fresh simplex; the fit stops once a round gains less than $10^{-3}$
+relative. The objective averages $32$ fixed-seed replicates ($16$ per animal). The reported
+\emph{held-out} loss is $\mathcal{L}$ at the best parameters on $8$ independent blocks of $32$
+replicates with seeds never seen by the optimizer, as the mean $\pm$ standard error over blocks. It is
+the number used to compare models. The re-scored rows of Table~\ref{tab:pooled-fits} keep their
+earlier parameters and are only re-scored.
+
+\paragraph{Model switches.}
+The baseline homeostasis-to-regeneration change is the joint step~\eqref{eq:joint-step}. A
+regeneration hazard $c_{{\rm diff},1}$ replaces $c_{\rm diff}$ only after the ablation switch (the
+earlier fits required $c_{{\rm diff},1}\ge c_{\rm diff}$; the current bound is
+$c_{\rm diff}/8\le c_{{\rm diff},1}\le8\,c_{\rm diff}$). Tying the drift sets $v_{P,1}=v_P$. Tying the
+source sets $S_1=S_0$. A \emph{delayed} hazard is zero until progenitor age $a_0$ and equals
+$c_{\rm diff}$ (or $c_{{\rm diff},1}$ after ablation) thereafter.
 
 \paragraph{Speed tied to local neuron density.}
 Matured progenitors are kept as a neuron pool and removed at a fixed hazard
@@ -801,9 +904,8 @@ $[b\Delta y,(b+1)\Delta y)$, with the last bin closed at $y_{\rm cap}$. A neuron
 neuron near the mouth contribute the same amount to their own bins: the count is not divided by the
 ring area $2\pi r\,\Delta r$. The It\^o step then uses this $v(y)$ in place of
 $v_P$ in~\eqref{eq:ito-y}, so the geometric $D_P/r$ term is left unchanged. $\beta$ has units of length.
-When $\beta>0$ the homeostasis burn is extended to $150\,\mathrm{h}$, about three neuron lifetimes, so
-the scored window sees a settled pool. An initialization at $\beta=20\,\mu\mathrm{m}$ never left that
-value (loss $6.94$); the row in the table is the fit started at $\beta=2\,\mu\mathrm{m}$.
+An initialization at $\beta=20\,\mu\mathrm{m}$ never left that value; the row in
+Table~\ref{tab:pooled-fits} is the fit started at $\beta=2\,\mu\mathrm{m}$.
 
 \paragraph{Source tied to areal density.}
 The same pool and the same removal rate can instead slow injection. One bare rate $S$ is shared by
@@ -832,82 +934,316 @@ S_{\rm eff}
 with $\gamma$ an area. Dividing by the whole annulus $\pi(R^2-r_{\rm mouth}^2)$ is the same formula
 when every ring is occupied. Each step kills neurons first and then draws the Poisson injection at
 $S_{\rm eff}$, so the source sees the current pool. Regeneration starts from an empty pool, and
-$S_{\rm eff}$ falls only as new neurons accumulate. Homeostasis is scored after the $150\,\mathrm{h}$
-burn, when the pool is already near its quasi-steady band, so $S_{\rm eff}$ stays below the bare rate
-for the whole scored window. The empty disk and the crowded disk are the same $S$.
+$S_{\rm eff}$ falls only as new neurons accumulate. Homeostasis is scored after the burn, when the
+pool is already near its quasi-steady band, so $S_{\rm eff}$ stays below the bare rate for the whole
+scored window. The empty disk and the crowded disk are the same $S$.
+
+\paragraph{Partial progenitor loss at ablation.}
+Ablation may also remove hidden progenitors. At the switch each progenitor is kept independently with
+probability $f_{\rm surv}$, so the surviving pool is $f_{\rm surv}P_{\rm ss}^{(0)}$ in place of
+$P_{\rm ss}^{(0)}$ in~\eqref{eq:joint-step}; $f_{\rm surv}=1$ is the model above.
+$f_{\rm surv}\in[0.01,1]$ is fitted on a log scale. Started at $f_{\rm surv}=1$ the optimizer rarely
+leaves it, because lowering $f_{\rm surv}$ alone only removes regeneration births until $v_{P,1}$ and
+$S_1$ rise with it; every $f_{\rm surv}$ model is therefore fitted from a $0.5$ and a $1.0$ start and
+the better held-out loss is kept.
+
+\paragraph{Multi-stage maturation.}
+With a single hazard $c_{\rm diff}$ the age at maturation is exponential, with coefficient of
+variation $1$. Its mode is at age zero and it has a long tail, so with a steady drift the birth depth
+is as spread as the age: births pile at the rim and reach deep into the disk. Instead let a progenitor
+pass $n_{\rm st}$ stages in sequence, each at hazard $n_{\rm st}c_{\rm diff}$. In the continuum this is
+a chain of compartments,
+\begin{equation}
+\frac{\partial P_j}{\partial t}
+=
+\mathcal{T}P_j
++n_{\rm st}c_{\rm diff}\,(P_{j-1}-P_j),
+\quad j=1,\dots,n_{\rm st},
+\qquad
+\lambda=n_{\rm st}c_{\rm diff}\,P_{n_{\rm st}},
+\label{eq:stage-chain}
+\end{equation}
+where $\mathcal{T}$ is the transport operator of~\eqref{eq:curv-pde}, $P_0\equiv0$, and the source
+enters $P_1$. The age at maturation is then Erlang,
+\begin{equation}
+p(a)
+=
+\frac{(n_{\rm st}c_{\rm diff})^{n_{\rm st}}a^{n_{\rm st}-1}}{(n_{\rm st}-1)!}\,
+e^{-n_{\rm st}c_{\rm diff}a},
+\qquad
+\langle a\rangle=\frac{1}{c_{\rm diff}},
+\qquad
+\frac{\mathrm{sd}(a)}{\langle a\rangle}=\frac{1}{\sqrt{n_{\rm st}}},
+\label{eq:erlang-age}
+\end{equation}
+so the mean is unchanged and $n_{\rm st}=1$ recovers the single hazard. Progenitors carried across
+ablation keep their stage. $n_{\rm st}$ is fixed, not fitted. Biologically, the stages can be read as
+sequential differentiation states, a few divisions before the neurogenic one, or a factor that must
+accumulate to a threshold.
+
+\paragraph{Niche-filling maturation.}
+Maturation may slow as the neuron network fills. Let $N(t)$ be the total number of neurons in the
+disk, with no positions. The maturation hazard is
+\begin{equation}
+c_{\rm diff}^{\rm eff}(t)
+=
+c_{\rm diff}\,
+\frac{1+\alpha_N}{1+\alpha_N\,N(t)/N_{\rm target}},
+\label{eq:niche-hazard}
+\end{equation}
+with $\alpha_N\ge0$ dimensionless and fitted in $[10^{-3},10^3]$ on a log scale, and
+$N_{\rm target}=241.6$, the observed mean neuron count per imaged homeostasis frame. At
+$N=N_{\rm target}$ the hazard is $c_{\rm diff}$, so $c_{\rm diff}$ keeps its meaning as the homeostatic
+hazard; in an empty network ($N=0$) it is $(1+\alpha_N)\,c_{\rm diff}$; $\alpha_N=0$ is the model
+above. The factor multiplies the hazard of every progenitor, carried-over ones included, and, with
+$n_{\rm st}>1$, every stage of~\eqref{eq:stage-chain}. The count gains one neuron per maturation and
+loses each neuron at a per-capita rate $m(t)$:
+\begin{equation}
+\frac{dN}{dt}
+=
+\int_0^{y_{\rm cap}}\lambda(y,t)\,dy-m(t)\,N,
+\qquad
+m(t)
+=
+\begin{cases}
+S_0/N_{\rm target}, & \text{homeostasis},\\
+m_{N,1}=3.5\times10^{-4}\,\mathrm{h}^{-1}, & \text{regeneration},
+\end{cases}
+\label{eq:niche-count}
+\end{equation}
+where $\lambda$ is the maturation flux ($n_{\rm st}c_{\rm diff}^{\rm eff}P_{n_{\rm st}}$). In homeostasis
+the stationary maturation rate is $S_0$, so this loss holds $N$ at $N_{\rm target}$ on a timescale
+$N_{\rm target}/S_0\approx110\,\mathrm{h}$; the burn starts at $N=N_{\rm target}$. Ablation sets $N=0$.
+In regeneration the loss is the measured pooled neuron loss of the two regeneration animals ($12$
+losses in $3.4\times10^4$ neuron-hours), so $N$ is nearly the cumulative number of new neurons, and
+maturation slows from $(1+\alpha_N)c_{\rm diff}$ back toward $c_{\rm diff}$ as the network refills. In
+the particle model $N$ is an integer: each step first removes a binomial number of neurons, then sets
+the hazard from the current $N$, then injects, moves, and matures progenitors, adding one to $N$ per
+maturation.
 
 \begin{landscape}
 \begin{table}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{3.5pt}
-\caption{Pooled It\^o birth-fan fits. Each block shares the inner wall and whether the unobserved
-$8\,\mathrm{h}$ post-ablation gap is inside the loss. The center wall is at $r=0$; the mouth wall is
-at the mouth edge. \emph{Immediate} means the maturation hazard acts from birth; \emph{delayed} means
-it is zero until progenitor age $a_0$. \emph{Free} means $v_{P,1}$, $S_1$, and $c_{{\rm diff},1}$ are
-all fitted independently. Every other row lists the equalities that were imposed. $v_P$ is the
-homeostatic inward drift and $v_{P,1}$ the regeneration drift. $c_{\rm diff}$ is the maturation
-hazard and $c_{{\rm diff},1}$ the post-ablation hazard. $a_0$ is the age at which a delayed hazard
-turns on. $D_P$ is the progenitor diffusivity. $S_0$ and $S_1$ are the homeostatic and regeneration
-source rates. Density-dependent drift \eqref{eq:density-speed} (coupling $\beta$) slows the inward drift with
-local neuron density; density-dependent source \eqref{eq:source-density} (coupling $\gamma$) slows
-injection with areal density. Units: $v_P,v_{P,1}$ in $\mu\mathrm{m/h}$;
-$c_{\rm diff},c_{{\rm diff},1}$ in $\mathrm{h}^{-1}$; $a_0$ in h; $D_P$ in
+\setlength{\tabcolsep}{3pt}
+\caption{Earlier pooled It\^o birth-fan fits, re-scored. Parameters are the earlier fits; each block
+shares the inner wall and whether the unobserved $8\,\mathrm{h}$ post-ablation gap was inside the
+earlier loss. The center wall is at $r=0$; the mouth wall is at the mouth edge. \emph{Immediate} means
+the maturation hazard acts from birth; \emph{delayed} means it is zero until progenitor age $a_0$.
+\emph{Free} means $v_{P,1}$, $S_1$, and $c_{{\rm diff},1}$ are all fitted independently. Every other
+row lists the equalities that were imposed. $v_P$ is the homeostatic inward drift and $v_{P,1}$ the
+regeneration drift. $c_{\rm diff}$ is the maturation hazard and $c_{{\rm diff},1}$ the post-ablation
+hazard. $D_P$ is the progenitor diffusivity. $S_0$ and $S_1$ are the homeostatic and regeneration
+source rates. Density-dependent drift \eqref{eq:density-speed} (coupling $\beta$) and
+density-dependent source \eqref{eq:source-density} (coupling $\gamma$) as in the text. Units: $v_P,v_{P,1}$ in
+$\mu\mathrm{m/h}$; $c_{\rm diff},c_{{\rm diff},1}$ in $\mathrm{h}^{-1}$; $a_0$ in h; $D_P$ in
 $\mu\mathrm{m}^2/\mathrm{h}$; $S_0,S_1$ in $\mathrm{h}^{-1}$; $\beta$ in $\mu\mathrm{m}$; $\gamma$ in
-$\mu\mathrm{m}^2$. $v_{\rm birth}$, in $\mathrm{h}^{-1}$, is the slope of mean $r/R$. $n$ is the
-simulated homeostasis/regeneration count per animal (data $222/341$). A blank $v_{P,1}$, $S_1$, or $c_{{\rm diff},1}$ is the equality named on that row.}
+$\mu\mathrm{m}^2$. $\mathcal{L}_{\rm old}$ is the earlier one-replicate loss~\eqref{eq:fit-loss-old}.
+Held-out is the current loss~\eqref{eq:fit-loss} (8 blocks $\times$ 32 replicates, mean $\pm$ SE), with
+the $8\,\mathrm{h}$ gap, on the mouth wall; $F_r$ is its front term~\eqref{eq:fit-front}.
+$v_{\rm birth}$ ($10^{-3}\,\mathrm{h}^{-1}$, slope of regeneration mean $r/R$; data $-1.76$) and $n$
+(simulated homeostasis/regeneration births per animal; data $222/340$) are from $64$ replicates with
+the current harness. The center wall no longer exists in the code, so those rows are not re-scored;
+their $v_{\rm birth}$ and $n$ in parentheses are the earlier two-replicate values. A blank
+$v_{P,1}$, $S_1$, or $c_{{\rm diff},1}$ is the equality named on that row.}
 \label{tab:pooled-fits}
-\begin{tabular}{@{}lrrrrrrrrrrrr@{}}
+\begin{tabular}{@{}lrrrrrrrrrrrrrr@{}}
 \toprule
-Model & $v_P$ & $v_{P,1}$ & $c_{\rm diff}$ & $a_0$ & $c_{{\rm diff},1}$ & $D_P$ & $S_0$ & $S_1$ & coupling & Loss & $v_{\rm birth}$ & $n$ \\
+Model & $v_P$ & $v_{P,1}$ & $c_{\rm diff}$ & $a_0$ & $c_{{\rm diff},1}$ & $D_P$ & $S_0$ & $S_1$ & coupling & $\mathcal{L}_{\rm old}$ & held-out & $F_r$ & $v_{\rm birth}$ & $n$ \\
 \midrule
-\multicolumn{13}{@{}l}{\emph{no gap, center wall}}\\
-\quad immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.67 & 12.72 & 0.0325 & --- & --- & 229 & 2.10 & 2.96 & --- & 1.89 & $-9.20\times10^{-4}$ & 208/330 \\
-\quad delayed, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 3.08 & 7.12 & 0.0541 & 18.5 & --- & 323 & 2.76 & 4.54 & --- & 4.29 & $-7.52\times10^{-4}$ & 271/469 \\
+\multicolumn{15}{@{}l}{\emph{no gap, center wall}}\\
+\quad immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.67 & 12.72 & 0.0325 & --- & --- & 229 & 2.10 & 2.96 & --- & 1.89 & n/a & n/a & $(-0.92)$ & (208/330) \\
+\quad delayed, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 3.08 & 7.12 & 0.0541 & 18.5 & --- & 323 & 2.76 & 4.54 & --- & 4.29 & n/a & n/a & $(-0.75)$ & (271/469) \\
 \addlinespace
-\multicolumn{13}{@{}l}{\emph{no gap, mouth wall}}\\
-\quad delayed, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 4.30 & 9.89 & 0.0666 & 17.6 & --- & 423 & 2.08 & 4.45 & --- & 3.16 & $-9.52\times10^{-4}$ & 214/455 \\
+\multicolumn{15}{@{}l}{\emph{no gap, mouth wall}}\\
+\quad delayed, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 4.30 & 9.89 & 0.0666 & 17.6 & --- & 423 & 2.08 & 4.45 & --- & 3.16 & 652.5\,$\pm$\,3.9 & 74.2 & $-0.52$ & 206/441 \\
 \addlinespace
-\multicolumn{13}{@{}l}{\emph{8\,h gap, center wall}}\\
-\quad immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 7.04 & 11.60 & 0.0335 & --- & --- & 242 & 2.06 & 3.52 & --- & 2.43 & $-8.99\times10^{-4}$ & 212/388 \\
-\quad delayed, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 3.06 & 7.10 & 0.0542 & 21.0 & --- & 322 & 2.76 & 5.19 & --- & 3.64 & $-6.49\times10^{-4}$ & 269/544 \\
-\quad immediate, free & 6.32 & 12.39 & 0.0297 & --- & 0.0560 & 274 & 2.24 & 4.17 & --- & 2.01 & $-5.52\times10^{-4}$ & 252/489 \\
-\quad delayed, free & 3.11 & 6.98 & 0.0637 & 20.9 & 0.162 & 312 & 2.46 & 4.48 & --- & 5.75 & $-2.42\times10^{-4}$ & 241/487 \\
+\multicolumn{15}{@{}l}{\emph{8\,h gap, center wall}}\\
+\quad immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 7.04 & 11.60 & 0.0335 & --- & --- & 242 & 2.06 & 3.52 & --- & 2.43 & n/a & n/a & $(-0.90)$ & (212/388) \\
+\quad delayed, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 3.06 & 7.10 & 0.0542 & 21.0 & --- & 322 & 2.76 & 5.19 & --- & 3.64 & n/a & n/a & $(-0.65)$ & (269/544) \\
+\quad immediate, free & 6.32 & 12.39 & 0.0297 & --- & 0.0560 & 274 & 2.24 & 4.17 & --- & 2.01 & n/a & n/a & $(-0.55)$ & (252/489) \\
+\quad delayed, free & 3.11 & 6.98 & 0.0637 & 20.9 & 0.162 & 312 & 2.46 & 4.48 & --- & 5.75 & n/a & n/a & $(-0.24)$ & (241/487) \\
 \addlinespace
-\multicolumn{13}{@{}l}{\emph{8\,h gap, mouth wall}}\\
-\quad immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.93 & 11.13 & 0.0324 & --- & --- & 294 & 2.43 & 4.54 & --- & 1.34 & $-9.93\times10^{-4}$ & 270/459 \\
-\quad immediate, free & 6.39 & 14.30 & 0.0297 & --- & 0.0559 & 271 & 2.24 & 4.17 & --- & 1.97 & $-5.48\times10^{-4}$ & 252/497 \\
-\quad immediate, $v_{P,1}{=}v_P$, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.39 & --- & 0.0297 & --- & --- & 272 & 2.23 & 5.05 & --- & 2.49 & $-5.20\times10^{-4}$ & 252/506 \\
-\quad immediate, $v_{P,1}{=}v_P$ & 6.53 & --- & 0.0297 & --- & 0.0561 & 291 & 2.23 & 4.18 & --- & 5.46 & $-2.56\times10^{-5}$ & 243/488 \\
-\quad delayed, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 4.26 & 8.38 & 0.0667 & 17.6 & --- & 445 & 2.08 & 4.43 & --- & 3.10 & $-8.65\times10^{-4}$ & 223/471 \\
-\quad delayed, free & 4.63 & 6.70 & 0.0617 & 19.4 & 0.136 & 467 & 2.30 & 4.25 & --- & 6.78 & $-6.66\times10^{-6}$ & 222/472 \\
-\quad delayed, $v_{P,1}{=}v_P$, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 4.87 & --- & 0.0667 & 17.6 & --- & 447 & 2.08 & 4.44 & --- & 3.52 & $-2.11\times10^{-4}$ & 223/485 \\
-\quad delayed, $v_{P,1}{=}v_P$ & 4.63 & --- & 0.0617 & 19.4 & 0.136 & 467 & 2.30 & 4.24 & --- & 6.71 & $-6.01\times10^{-6}$ & 222/463 \\
+\multicolumn{15}{@{}l}{\emph{8\,h gap, mouth wall}}\\
+\quad immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.93 & 11.13 & 0.0324 & --- & --- & 294 & 2.43 & 4.54 & --- & 1.34 & 556.5\,$\pm$\,4.2 & 36.0 & $-0.71$ & 240/462 \\
+\quad immediate, free & 6.39 & 14.30 & 0.0297 & --- & 0.0559 & 271 & 2.24 & 4.17 & --- & 1.97 & 625.6\,$\pm$\,4.6 & 64.0 & $0.01$ & 220/468 \\
+\quad immediate, $v_{P,1}{=}v_P$, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.39 & --- & 0.0297 & --- & --- & 272 & 2.23 & 5.05 & --- & 2.49 & 674.6\,$\pm$\,2.2 & 77.5 & $-0.40$ & 219/498 \\
+\quad immediate, $v_{P,1}{=}v_P$ & 6.53 & --- & 0.0297 & --- & 0.0561 & 291 & 2.23 & 4.18 & --- & 5.46 & 938.3\,$\pm$\,4.4 & 178.0 & $0.28$ & 221/470 \\
+\quad delayed, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 4.26 & 8.38 & 0.0667 & 17.6 & --- & 445 & 2.08 & 4.43 & --- & 3.10 & 583.7\,$\pm$\,5.6 & 51.5 & $-0.39$ & 206/443 \\
+\quad delayed, free & 4.63 & 6.70 & 0.0617 & 19.4 & 0.136 & 467 & 2.30 & 4.25 & --- & 6.78 & 709.6\,$\pm$\,4.9 & 77.1 & $-0.03$ & 229/452 \\
+\quad delayed, $v_{P,1}{=}v_P$, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 4.87 & --- & 0.0667 & 17.6 & --- & 447 & 2.08 & 4.44 & --- & 3.52 & 650.2\,$\pm$\,3.8 & 81.9 & $-0.08$ & 206/445 \\
+\quad delayed, $v_{P,1}{=}v_P$ & 4.63 & --- & 0.0617 & 19.4 & 0.136 & 467 & 2.30 & 4.24 & --- & 6.71 & 832.8\,$\pm$\,2.4 & 114.2 & $0.07$ & 231/449 \\
 \addlinespace
-\quad immediate, $S_1{=}S_0$, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.06 & 11.21 & 0.0355 & --- & --- & 330 & 2.66 & --- & --- & 2.62 & $-5.83\times10^{-4}$ & 295/330 \\
-\quad immediate, $S_1{=}S_0$ & 6.64 & 14.84 & 0.0302 & --- & 0.0554 & 282 & 2.20 & --- & --- & 6.11 & $-4.34\times10^{-6}$ & 233/275 \\
-\quad delayed, $S_1{=}S_0$, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 4.49 & 8.66 & 0.0675 & 17.3 & --- & 453 & 2.24 & --- & --- & 4.10 & $-6.01\times10^{-4}$ & 247/271 \\
-\quad delayed, $S_1{=}S_0$ & 4.72 & 6.69 & 0.0659 & 19.2 & 0.167 & 469 & 2.32 & --- & --- & 5.10 & $-3.49\times10^{-5}$ & 217/262 \\
+\quad immediate, $S_1{=}S_0$, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.06 & 11.21 & 0.0355 & --- & --- & 330 & 2.66 & --- & --- & 2.62 & 570.3\,$\pm$\,4.1 & 51.5 & $-0.27$ & 265/299 \\
+\quad immediate, $S_1{=}S_0$ & 6.64 & 14.84 & 0.0302 & --- & 0.0554 & 282 & 2.20 & --- & --- & 6.11 & 678.5\,$\pm$\,5.6 & 98.0 & $0.39$ & 218/268 \\
+\quad delayed, $S_1{=}S_0$, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 4.49 & 8.66 & 0.0675 & 17.3 & --- & 453 & 2.24 & --- & --- & 4.10 & 591.5\,$\pm$\,4.8 & 57.3 & $-0.30$ & 221/253 \\
+\quad delayed, $S_1{=}S_0$ & 4.72 & 6.69 & 0.0659 & 19.2 & 0.167 & 469 & 2.32 & --- & --- & 5.10 & 742.4\,$\pm$\,10.7 & 80.7 & $0.02$ & 230/267 \\
 \addlinespace
-\quad immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$, density-dependent drift & 6.49 & 12.42 & 0.0336 & --- & --- & 272 & 2.42 & 4.90 & $\beta{=}2.18$ & 2.69 & $-3.45\times10^{-4}$ & 253/531 \\
-\quad immediate, $S_1{=}S_0$, $c_{{\rm diff},1}{=}c_{\rm diff}$, density-dependent source & 6.40 & 11.80 & 0.0405 & --- & --- & 297 & 5.17 & --- & $\gamma{=}2.74{\times}10^{4}$ & 3.35 & $-5.74\times10^{-4}$ & 258/380 \\
+\quad immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$, density-dependent drift & 6.49 & 12.42 & 0.0336 & --- & --- & 272 & 2.42 & 4.90 & $\beta{=}2.18$ & 2.69 & 717.2\,$\pm$\,5.0 & 49.7 & $-0.25$ & 239/501 \\
+\quad immediate, $S_1{=}S_0$, $c_{{\rm diff},1}{=}c_{\rm diff}$, density-dependent source & 6.40 & 11.80 & 0.0405 & --- & --- & 297 & 5.17 & --- & $\gamma{=}2.74{\times}10^{4}$ & 3.35 & 541.7\,$\pm$\,3.5 & 30.1 & $-0.54$ & 271/359 \\
 \bottomrule
 \end{tabular}
 \end{table}
 \end{landscape}
 
-On the mouth wall with the gap inside the loss, the lowest loss is immediate with
-$c_{{\rm diff},1}=c_{\rm diff}$ ($1.34$). Setting $v_{P,1}=v_P$ or fitting a separate $c_{{\rm diff},1}$
-each increases the loss and shallows the fan; the two together leave $v_{\rm birth}$ near zero, because a
-larger hazard removes progenitors before the drift carries them. Holding $S_1=S_0$ with no density
-coupling raises that loss from $1.34$ to $2.62$ and cuts the regeneration count from $459$
-toward $341$. Slowing the speed by local density~\eqref{eq:density-speed} is worse than that
-shared-hazard row
-(loss $2.69$, regeneration count $531$). Sharing one bare source and letting the occupied-ring
-density~\eqref{eq:source-density} set the homeostasis--regeneration difference gives loss $3.35$,
-counts $258/380$ against data $222/341$, and a regeneration fan
-$-5.74\times10^{-4}\,\mathrm{h}^{-1}$. Dividing instead by the whole annulus, including empty rings,
-had given loss $1.49$, counts $223/328$, and fan $-1.04\times10^{-3}\,\mathrm{h}^{-1}$.
+Re-scored with the current harness and loss, the ranking of the earlier fits changes. The lowest
+held-out loss is the density-dependent source ($541.7$), ahead of immediate with
+$c_{{\rm diff},1}=c_{\rm diff}$ ($556.5$, the earlier best at $\mathcal{L}_{\rm old}=1.34$) and
+immediate with $S_1=S_0$ ($570.3$). A separate $c_{{\rm diff},1}$ is worse in every pair
+($+69$ to $+353$), and so is $v_{P,1}=v_P$ ($+66$ to $+382$). Every earlier fit overcounts
+regeneration births ($441$--$501$ per animal against $340$, except the $S_1=S_0$ rows), because the
+earlier harness scored regeneration on the simulation clock rather than on the imaging frames. No
+earlier fit has a regeneration fan faster than $-0.71\times10^{-3}\,\mathrm{h}^{-1}$ (data $-1.76$).
+
+\begin{landscape}
+\begin{table}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Refits with the current harness and loss~\eqref{eq:fit-loss}, with partial progenitor loss
+at ablation ($f_{\rm surv}$). All on the mouth wall with the $8\,\mathrm{h}$ gap. The first row is the
+best earlier fit (Table~\ref{tab:pooled-fits}), re-scored; the second is the same model refitted with
+the current loss and $f_{\rm surv}=1$. The other rows fit $f_{\rm surv}$ (better of the $0.5$ and
+$1.0$ starts). ``$a_0$ at floor'' is a delayed fit whose $a_0$ stopped near its $1\,\mathrm{h}$ lower
+bound; the long-delay row has $a_0=33\,\mathrm{h}$. The $c_{{\rm diff},1}$-free row converged to
+$c_{{\rm diff},1}=c_{\rm diff}$. $\mathrm{\Delta}_h,\Delta_r$ are the histogram terms~\eqref{eq:fit-dev};
+$F_r$ the front term~\eqref{eq:fit-front}. Units, $v_{\rm birth}$ and $n$ as in
+Table~\ref{tab:pooled-fits} (data $v_{\rm birth}=-1.76$, $n=222/340$). A blank $v_{P,1}$ or $S_1$ is
+the equality named on that row.}
+\label{tab:fsurv-fits}
+\begin{tabular}{@{}lrrrrrrrrrrrrrrrr@{}}
+\toprule
+Model & $v_P$ & $v_{P,1}$ & $c_{\rm diff}$ & $a_0$ & $c_{{\rm diff},1}$ & $D_P$ & $S_0$ & $S_1$ & $f_{\rm surv}$ & coupling & held-out & $\Delta_h$ & $\Delta_r$ & $F_r$ & $v_{\rm birth}$ & $n$ \\
+\midrule
+earlier best: immediate, $c_{{\rm diff},1}{=}c_{\rm diff}$ & 6.93 & 11.13 & 0.0324 & --- & --- & 294 & 2.43 & 4.54 & --- & --- & 556.5\,$\pm$\,4.2 & 243 & 269 & 36.0 & $-0.71$ & 240/462 \\
+immediate, refit & 6.12 & 10.23 & 0.0312 & --- & --- & 306 & 1.89 & 3.39 & --- & --- & 521.0\,$\pm$\,2.7 & 237 & 226 & 30.0 & $-0.75$ & 187/345 \\
+\addlinespace
+immediate, $a_0$ at floor & 5.81 & 11.23 & 0.0325 & 1.12 & --- & 300 & 2.21 & 3.69 & 0.43 & --- & \textbf{484.4\,$\pm$\,3.6} & 228 & 220 & 15.2 & $-1.20$ & 220/352 \\
+density-dependent source, $S_1{=}S_0$ & 5.20 & 8.71 & 0.0283 & --- & --- & 373 & 4.94 & --- & 0.57 & $\gamma{=}3.26{\times}10^{4}$ & 490.5\,$\pm$\,3.7 & 242 & 218 & 18.3 & $-0.97$ & 254/310 \\
+immediate, $c_{{\rm diff},1}$ free & 6.48 & 11.79 & 0.0331 & --- & 0.0331 & 330 & 2.15 & 3.84 & 0.45 & --- & 493.4\,$\pm$\,2.8 & 227 & 222 & 14.6 & $-1.20$ & 218/371 \\
+immediate & 6.98 & 11.87 & 0.0338 & --- & --- & 324 & 2.09 & 3.56 & 0.46 & --- & 497.3\,$\pm$\,2.8 & 233 & 215 & 15.4 & $-1.08$ & 209/342 \\
+delayed (long $a_0$) & 2.81 & 4.45 & 0.0595 & 33.3 & --- & 500 & 2.40 & 3.70 & 0.66 & --- & 525.3\,$\pm$\,2.5 & 172 & 269 & 54.8 & $-0.23$ & 237/334 \\
+immediate, $S_1{=}S_0$ & 6.65 & 10.66 & 0.0365 & --- & --- & 439 & 2.64 & --- & 0.42 & --- & 533.9\,$\pm$\,5.0 & 239 & 231 & 24.4 & $-0.73$ & 262/266 \\
+immediate, $v_{P,1}{=}v_P$ & 8.59 & --- & 0.0297 & --- & --- & 429 & 2.18 & 3.49 & 0.60 & --- & 555.1\,$\pm$\,4.5 & 251 & 228 & 37.4 & $-0.65$ & 215/340 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{landscape}
+
+Refitting the earlier best model under the current loss lowers its held-out loss from $556.5$ to
+$521.0$, mainly by bringing the regeneration count to the data. Letting ablation also remove
+progenitors lowers it further, to $484$--$497$ for the immediate models, with $f_{\rm surv}\approx0.43$--$0.46$.
+With fewer survivors, the post-ablation births come mostly from new progenitors injected
+at the rim, and a faster $v_{P,1}\approx11$--$12\,\mu\mathrm{m/h}$ turns them into a front:
+$v_{\rm birth}=-1.2\times10^{-3}\,\mathrm{h}^{-1}$ and $F_r\approx15$, against $-0.75$ and $30$ without
+loss. That is still about $70\%$ of the data fan speed. Both regeneration jumps remain necessary:
+$S_1=S_0$ costs $+49$ and $v_{P,1}=v_P$ $+71$ relative to the best row. A short delay
+($a_0\approx1$--$2\,\mathrm{h}$) is genuinely better than none (about $-10$, two to three standard
+errors, at fixed parameters); a long delay ($a_0=33\,\mathrm{h}$) fits the homeostatic band
+($\Delta_h=172$) but loses the fan.
+
+\begin{landscape}
+\begin{table}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Multi-stage maturation~\eqref{eq:stage-chain}--\eqref{eq:erlang-age}, with $f_{\rm surv}$
+fitted and the current loss. $n_{\rm st}$ is fixed per row; $n_{\rm st}=1$ is the single hazard. The
+first two rows are the best $n_{\rm st}=1$ fits of Table~\ref{tab:fsurv-fits} (with $a_0$ at its floor,
+and immediate). Rows with $n_{\rm st}>1$ are immediate ($a_0=0$), shared by homeostasis and
+regeneration, warm-started from the first row with $f_{\rm surv}$ set to the start value. Homeostasis
+var is the variance of homeostatic birth $r/R$ (data $0.0130$). Rim is homeostatic births per animal at
+$r/R\ge0.93$ (data $26.5$). Early mean is the mean regeneration birth $r/R$ in the first
+$20\,\mathrm{h}$ of imaging (data $0.900$). Units, $v_{\rm birth}$ and $n$ as in
+Table~\ref{tab:pooled-fits}.}
+\label{tab:stage-fits}
+\begin{tabular}{@{}rrrrrrrrrrrrrrrrrrr@{}}
+\toprule
+$n_{\rm st}$ & $f_{\rm surv}$ start & $a_0$ & $v_P$ & $v_{P,1}$ & $c_{\rm diff}$ & $D_P$ & $S_0$ & $S_1$ & $f_{\rm surv}$ & held-out & $\Delta_h$ & $\Delta_r$ & $F_r$ & homeo.\ var & rim & early mean & $v_{\rm birth}$ & $n$ \\
+\midrule
+1 & 0.5 & 1.12 & 5.81 & 11.23 & 0.0325 & 300 & 2.21 & 3.69 & 0.43 & 484.4\,$\pm$\,3.6 & 228 & 220 & 15.2 & 0.0252 & 68 & 0.848 & $-1.20$ & 220/352 \\
+1 & --- & --- & 6.98 & 11.87 & 0.0338 & 324 & 2.09 & 3.56 & 0.46 & 497.3\,$\pm$\,2.8 & 233 & 215 & 15.4 & 0.0292 & 64 & 0.847 & $-1.08$ & 209/342 \\
+\addlinespace
+2 & 0.5 & --- & 6.38 & 10.22 & 0.0328 & 331 & 2.09 & 3.69 & 0.50 & \textbf{465.4\,$\pm$\,2.7} & 182 & 230 & 27.1 & 0.0194 & 47 & 0.826 & $-0.90$ & 209/361 \\
+2 & 1.0 & --- & 6.77 & 10.05 & 0.0332 & 309 & 2.12 & 3.71 & 0.78 & 475.1\,$\pm$\,3.2 & 182 & 233 & 37.6 & 0.0206 & 44 & 0.814 & $-0.65$ & 212/373 \\
+4 & 0.5 & --- & 7.68 & 10.18 & 0.0378 & 438 & 2.19 & 3.48 & 0.42 & 506.7\,$\pm$\,3.2 & 160 & 279 & 36.5 & 0.0169 & 35 & 0.817 & $-0.51$ & 220/344 \\
+4 & 1.0 & --- & 6.71 & 8.69 & 0.0326 & 389 & 2.15 & 3.43 & 0.85 & 517.1\,$\pm$\,4.3 & 161 & 269 & 52.7 & 0.0167 & 32 & 0.799 & $-0.36$ & 211/351 \\
+6 & 1.0 & --- & 4.94 & 7.34 & 0.0297 & 496 & 2.44 & 3.46 & 0.68 & 520.6\,$\pm$\,3.2 & 173 & 268 & 46.5 & 0.0154 & 44 & 0.802 & $-0.35$ & 244/345 \\
+6 & 0.5 & --- & 5.38 & 7.21 & 0.0296 & 488 & 2.26 & 3.51 & 0.57 & 528.5\,$\pm$\,4.1 & 167 & 282 & 50.3 & 0.0164 & 38 & 0.801 & $-0.30$ & 227/342 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{landscape}
+
+With $n_{\rm st}=1$ the homeostatic age at maturation is exponential (mean $32\,\mathrm{h}$, standard
+deviation $30\,\mathrm{h}$ in the first row), and birth depth follows $v_P\times$age closely
+(correlation $0.82$). The birth depth then has a coefficient of variation $0.91$ against $0.61$ in the
+data, with the right mean ($219$ against $237\,\mu\mathrm{m}$): too many births at the rim and too long
+an inner tail. The mouth wall plays no part ($0.4\%$ of births within $30\,\mu\mathrm{m}$ of it).
+Lowering $D_P$ does not cure this, because the rim pile is set by the age distribution. Two stages
+already give the best held-out loss so far, $465.4$ against $484.4$. The whole gain is in homeostasis
+($\Delta_h$ $228\to182$, rim $68\to47$); regeneration is slightly worse ($F_r$ $15\to27$, fan
+$-1.20\to-0.90$). Four or more stages lose after refitting ($507$--$529$). Homeostasis improves further
+($\Delta_h=160$--$173$), but new progenitors can no longer mature at the rim right after ablation, so
+early regeneration births move inward (early mean $0.80$ against $0.900$) and the fan slows to
+$-0.3$ to $-0.5\times10^{-3}\,\mathrm{h}^{-1}$. The optimizer gives back some homeostatic sharpness and
+raises $D_P$ toward its $500\,\mu\mathrm{m}^2/\mathrm{h}$ bound to put early births back at the rim. A
+regular maturation clock suits homeostasis, while early regeneration needs fast maturation at the rim;
+one clock shared by both conditions cannot give both.
+
+\begin{landscape}
+\begin{table}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Gap term~\eqref{eq:fit-gap} ($w_g=1$) with and without niche-filling
+maturation~\eqref{eq:niche-hazard}. All rows: immediate, $n_{\rm st}=2$, $f_{\rm surv}$ fitted,
+warm-started from the best fit of Table~\ref{tab:stage-fits} with $f_{\rm surv}$ set to the start
+value. The first row is that fit, re-scored with the gap term. Held-out is~\eqref{eq:fit-loss} with
+$w_g=1$ (8 blocks $\times$ 32 replicates, mean $\pm$ SE). $\Delta_h,\Delta_r,F_r,G_r$ are the parts of
+the loss at the fit seeds (first row: $\Delta,F$ from Table~\ref{tab:stage-fits}, $G_r$ from 32
+replicates). Gap is the number of cells matured in the post-ablation interval per regeneration animal
+(data $1$).
+Units, $v_{\rm birth}$ and $n$ as in Table~\ref{tab:pooled-fits}.}
+\label{tab:niche-fits}
+\begin{tabular}{@{}lrrrrrrrrrrrrrrrrr@{}}
+\toprule
+Model & $f_{\rm surv}$ start & $v_P$ & $v_{P,1}$ & $c_{\rm diff}$ & $D_P$ & $S_0$ & $S_1$ & $f_{\rm surv}$ & $\alpha_N$ & held-out & $\Delta_h$ & $\Delta_r$ & $F_r$ & $G_r$ & gap & $v_{\rm birth}$ & $n$ \\
+\midrule
+$n_{\rm st}=2$, no gap term (re-scored) & --- & 6.38 & 10.22 & 0.0328 & 331 & 2.09 & 3.69 & 0.50 & --- & 477.9\,$\pm$\,2.7 & 182 & 230 & 27.1 & 11.4 & 8.9 & $-0.90$ & 209/361 \\
+\addlinespace
+niche filling & 0.1 & 6.69 & 12.03 & 0.0296 & 338 & 2.14 & 3.85 & 0.11 & 1.02 & \textbf{447.3\,$\pm$\,2.5} & 189 & 214 & 7.0 & 5.9 & 5.7 & $-1.55$ & 220/316 \\
+no niche filling & 0.1 & 6.44 & 10.26 & 0.0328 & 426 & 2.09 & 3.69 & 0.10 & --- & 457.1\,$\pm$\,2.6 & 182 & 232 & 7.4 & 1.1 & 2.4 & $-1.49$ & 216/350 \\
+no niche filling & 0.5 & 6.53 & 10.24 & 0.0330 & 353 & 2.10 & 3.76 & 0.49 & --- & 470.4\,$\pm$\,3.8 & 179 & 222 & 19.5 & 10.8 & 8.6 & $-0.67$ & 208/358 \\
+niche filling & 0.5 & 6.78 & 11.42 & 0.0319 & 374 & 2.52 & 3.99 & 0.46 & 0.89 & 481.1\,$\pm$\,2.5 & 186 & 218 & 19.5 & 26.3 & 17.0 & $-1.10$ & 244/347 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{landscape}
+
+Before the gap term, the best fit put $8.9$ cells per animal into the post-ablation interval, $89\%$ of
+them from carried-over progenitors, against one in the data. Scoring that count drives
+$f_{\rm surv}$ to about $0.1$ from a $0.1$ start; from $0.5$ the optimizer stays near $0.5$ and loses by
+$13$--$34$. Removing most of the surviving pool is most of the gain (held-out $477.9\to457.1$, fan
+$-0.90\to-1.49\times10^{-3}\,\mathrm{h}^{-1}$, $F_r$ $27\to7$). Niche filling adds another $-10$
+($447.3$), through the regeneration histogram ($\Delta_r$ $232\to214$) and a slightly faster fan
+($-1.55$, about $90\%$ of the data). Its fitted $\alpha_N\approx1$ doubles maturation in the empty
+network right after ablation, and the regeneration neuron count it predicts ($332$ at the end) matches
+the data ($318$, $349$) without being fitted. The price is more maturation inside the post-ablation
+interval ($5.7$ cells per animal against $2.4$ without niche filling).
+
+In gap-matched $25\,\mathrm{h}$ windows (each holding one whole overnight gap), the best fit moves
+early regeneration births to the rim as the data do (mean $r/R$ $0.79\to0.86$; data $0.80\to0.89$),
+which the fit without the gap term does not ($0.82\to0.82$). Two discrepancies remain. Deep births
+($r/R<0.7$) in the first $25\,\mathrm{h}$ of regeneration are $7.0$ per animal in the data, about
+$90\%$ of the homeostatic rate, and come almost only from carried-over progenitors in the model; the
+$f_{\rm surv}\approx0.1$ fits give $3$--$4$, while the $f_{\rm surv}=0.5$ fit gives $7.9$. Births at
+$0.7\le r/R<0.8$ drop to $3.0$ per animal (homeostatic rate $14.8$), and every fit gives $7$--$9$. A
+uniform $f_{\rm surv}$ cannot match the empty post-ablation interval, the empty $0.7$--$0.8$ band and the
+surviving deep births together. In gap-aligned bins the data birth rate also varies within each movie,
+rising to $3.5$ (homeostasis) and $4.1\,\mathrm{h}^{-1}$ (regeneration) mid-movie and falling to
+$0.8$ and $2.3\,\mathrm{h}^{-1}$ in the last bin, while the model is flat in homeostasis and steps once in
+regeneration; the totals match but the time course does not.
 
 \section{Homeostatic growth: birth--death balance and slow domain expansion}
 \label{sec:growth}

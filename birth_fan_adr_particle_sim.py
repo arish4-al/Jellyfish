@@ -88,9 +88,19 @@ class Params:
     r_mouth: float = 220.0
     a0: float = 0.0  # maturation delay (h): hazard is 0 until age a0, then k
     k1: float = 0.0  # regen maturation hazard, 1/h; 0 means use k
+    a0_1: float = -1.0  # regen maturation delay (h), for every progenitor after ablation; <0 means use a0
     beta: float = 0.0  # µm. Inward speed is v/(1+beta*rho_N); 0 turns the coupling off.
     gamma: float = 0.0  # µm². Source is S/(1+gamma*rho); rho is neurons per µm² on occupied rings.
     m_n: float = 0.02  # neuron removal, 1/h. Used only when beta>0 or gamma>0. Not fitted.
+    f_surv: float = 1.0  # fraction of hidden progenitors that survive ablation (each kept independently)
+    sigma: float = 0.0  # µm. Exclusion radius of the neuron-agent model (simulate_births_neurons*); 0 = off
+    n_stages: int = 1  # maturation stages, each at hazard n_stages*k: Erlang age (mean 1/k, CV 1/sqrt(n)); 1 = old model
+    # Niche filling: maturation hazard k (1+alpha_n) / (1 + alpha_n N/n_target), N = total neuron count
+    # in the disk (no positions). Homeostasis loses neurons at S0/n_target each (N holds at n_target);
+    # ablation sets N = 0 and regeneration loses them at m_n_regen. alpha_n = 0 turns it off.
+    alpha_n: float = 0.0
+    n_target: float = 241.6  # observed mean homeostasis neuron count per frame
+    m_n_regen: float = 3.5e-4  # measured pooled regen neuron loss, 1/h (neuron_loss_profile.csv)
 
 
 # Clock time in hours (same units as processed ``real_time``).
@@ -217,7 +227,7 @@ def w_step_flat_vec(y: np.ndarray, tau: float, dS: float, c: float, D: float, k:
 
 
 class TrackedParticle:
-    __slots__ = ("birth", "y", "theta", "alive", "ysnap", "traj_t", "traj_y", "record_traj")
+    __slots__ = ("birth", "y", "theta", "alive", "stage", "ysnap", "traj_t", "traj_y", "record_traj")
 
     def __init__(
         self,
@@ -226,11 +236,13 @@ class TrackedParticle:
         record_traj: bool,
         y0: float = 0.0,
         theta: float = 0.0,
+        stage: int = 0,
     ) -> None:
         self.birth = birth
         self.y = float(y0)
         self.theta = float(theta)
         self.alive = True
+        self.stage = int(stage)  # maturation stages completed (Params.n_stages)
         self.ysnap = np.full(n_snap, np.nan, dtype=float)
         self.traj_t: List[float] = []
         self.traj_y: List[float] = []
@@ -349,22 +361,60 @@ def y_inner_cap(R_disk: float, r_mouth: Optional[float] = None) -> Tuple[float, 
     return Rd - r_m, r_m
 
 
-def maturation_rate(p: Params, t: float, birth: float, *, k: Optional[float] = None) -> float:
+def maturation_rate(
+    p: Params, t: float, birth: float, *, k: Optional[float] = None, a0: Optional[float] = None,
+) -> float:
     """Hazard at time t. If a0>0, hazard is 0 until age a0; the legacy sentinel birth=-inf is eligible.
 
-    ``k`` overrides ``p.k`` (regeneration passes ``p.k1`` when that rate is set).
+    ``k`` overrides ``p.k`` (regeneration passes ``p.k1`` when that rate is set) and ``a0``
+    overrides ``p.a0`` (regeneration passes ``regen_maturation_delay``).
     """
     haz = float(p.k if k is None else k)
-    a0 = float(getattr(p, "a0", 0.0) or 0.0)
+    a0 = float(getattr(p, "a0", 0.0) or 0.0) if a0 is None else float(a0)
     if a0 <= 1e-12:
         return haz
     return haz if (float(t) - float(birth)) >= a0 else 0.0
+
+
+def n_stages(p: Params) -> int:
+    return max(int(getattr(p, "n_stages", 1) or 1), 1)
+
+
+def advance_stage(tr: TrackedParticle, rate: float, n: int, dt: float, rng: np.random.Generator) -> bool:
+    """One step of the n-stage maturation clock (stage hazard ``n * rate``); True when the last stage completes."""
+    if rng.random() < 1.0 - np.exp(-n * rate * dt):
+        tr.stage += 1
+        return tr.stage >= n
+    return False
 
 
 def regen_maturation_hazard(p: Params) -> float:
     """Maturation hazard after the ablation switch. Falls back to ``p.k`` when ``k1`` is unset."""
     k1 = float(getattr(p, "k1", 0.0) or 0.0)
     return k1 if k1 > 0.0 else float(p.k)
+
+
+def regen_maturation_delay(p: Params) -> float:
+    """Maturation delay after the ablation switch (all progenitors, carried-over included).
+    Falls back to ``p.a0`` when ``a0_1`` is unset (negative)."""
+    a0_1 = float(getattr(p, "a0_1", -1.0))
+    return a0_1 if a0_1 >= 0.0 else float(getattr(p, "a0", 0.0) or 0.0)
+
+
+def niche_alpha(p: Params) -> float:
+    return float(getattr(p, "alpha_n", 0.0) or 0.0)
+
+
+def niche_factor(alpha: float, n_neurons: float, n_target: float) -> float:
+    """Niche-filling hazard multiplier ``(1+alpha)/(1+alpha N/n_target)``: 1 at N = n_target, 1+alpha at N = 0."""
+    return (1.0 + alpha) / (1.0 + alpha * float(n_neurons) / float(n_target))
+
+
+def niche_kill(rng: np.random.Generator, n_neurons: int, m: float, dt: float) -> int:
+    """Remove each counted neuron with probability ``1 - exp(-m dt)``."""
+    if n_neurons <= 0 or m <= 0.0:
+        return int(n_neurons)
+    return int(n_neurons - rng.binomial(int(n_neurons), 1.0 - np.exp(-m * dt)))
 
 
 def hist_y_max(R_disk: float, r_mouth: Optional[float] = None) -> float:
@@ -445,6 +495,10 @@ def simulate_adr(
     areas = ring_areas(Rd, y_cap)
     rho = np.zeros(N_RHO_BINS, dtype=float)
     rho_w = 1.0
+    n_st = n_stages(p)
+    alpha = niche_alpha(p)
+    n_neu = int(round(float(p.n_target))) if alpha > 0.0 else 0  # niche count starts at the target
+    m_niche = float(p.S0) / float(p.n_target)
 
     t = t_start
     while t < t_end - 1e-12:
@@ -455,6 +509,10 @@ def simulate_adr(
                 rho, rho_w = neurons.density(y_cap)
         rho_s = occupied_areal_density(neurons.counts(y_cap), areas) if gamma > 0.0 else 0.0
         S = source_from_density(float(source_fn(t)), gamma, rho_s)
+        fac = 1.0
+        if alpha > 0.0:
+            n_neu = niche_kill(rng, n_neu, m_niche, dt)
+            fac = niche_factor(alpha, n_neu, p.n_target)
         n_new = rng.poisson(S * dt)
         for _ in range(n_new):
             record_traj = traj_birth_after is None or t >= traj_birth_after
@@ -484,8 +542,9 @@ def simulate_adr(
                 y_cap,
             )
             tr.y = y_new
-            if rng.random() < 1.0 - np.exp(-maturation_rate(p, t_next, tr.birth) * dt):
+            if advance_stage(tr, fac * maturation_rate(p, t_next, tr.birth), n_st, dt, rng):
                 tr.alive = False
+                n_neu += 1
                 if use_neurons:
                     neurons.add(tr.y)
                 if maturation_log is not None:
@@ -562,18 +621,21 @@ def simulate_regen_from_ss(
     max_traj_particles: int = 140,
     maturation_log: Optional[MaturationLog] = None,
     initial_births: Optional[List[float]] = None,
+    initial_stages: Optional[List[int]] = None,
 ) -> Tuple[List[TrackedParticle], np.ndarray, np.ndarray]:
     """
     Continue from homeostasis terminal positions (t=0): constant elevated source S1 at y=0,
     same ADR dynamics as simulate_adr but with regeneration drift ``p.c1`` (not ``p.c``).
     Curvature uses the same Itô step, ``dY = (c1 - D/(R-y)) dt``.
+    Each carried-over progenitor survives ablation with probability ``p.f_surv`` (default 1).
     When ``beta>0``, the neuron pool starts empty: ablation removes detected neurons,
     so progenitor speed begins at the full ``c1`` and falls as neurons reaccumulate.
     Trajectories recorded for up to max_traj_particles (legacy cohort first, then newest births).
 
     Pass ``initial_births`` (birth times shifted so the switch is t=0, i.e. negative) so carried-over
     progenitors keep their real ages under a maturation delay. Without it they get the legacy
-    ``birth=-inf`` sentinel and are treated as already eligible.
+    ``birth=-inf`` sentinel and are treated as already eligible. ``initial_stages`` carries their
+    maturation stage (``Params.n_stages``); without it they restart at stage 0.
     """
     snap_times = np.asarray(snapshot_times, dtype=float)
     n_snap = len(snap_times)
@@ -601,7 +663,13 @@ def simulate_regen_from_ss(
     births = initial_births
     if births is not None and len(births) != len(initial_ys):
         raise ValueError("initial_births must match initial_ys")
+    n_st = n_stages(p)
+    alpha = niche_alpha(p)
+    n_neu = 0  # ablation removes all neurons
+    f_surv = float(getattr(p, "f_surv", 1.0))
     for i, y0 in enumerate(initial_ys):
+        if f_surv < 1.0 and rng.random() >= f_surv:
+            continue  # ablation also removes this hidden progenitor
         rec = traj_left > 0
         if rec:
             traj_left -= 1
@@ -613,6 +681,7 @@ def simulate_regen_from_ss(
                 record_traj=rec,
                 y0=float(np.clip(y0, 0.0, y_cap)),
                 theta=float(rng.uniform(0.0, 2.0 * np.pi)),
+                stage=int(initial_stages[i]) if initial_stages is not None else 0,
             )
         )
 
@@ -631,6 +700,10 @@ def simulate_regen_from_ss(
                 rho, rho_w = neurons.density(y_cap)
         rho_s = occupied_areal_density(neurons.counts(y_cap), areas) if gamma > 0.0 else 0.0
         S = source_from_density(float(S1), gamma, rho_s)
+        fac = 1.0
+        if alpha > 0.0:
+            n_neu = niche_kill(rng, n_neu, float(p.m_n_regen), dt)
+            fac = niche_factor(alpha, n_neu, p.n_target)
         n_new = rng.poisson(S * dt)
         for _ in range(n_new):
             rec = traj_left > 0
@@ -662,10 +735,12 @@ def simulate_regen_from_ss(
                 y_cap,
             )
             tr.y = y_new
-            if rng.random() < 1.0 - np.exp(
-                -maturation_rate(p, t_next, tr.birth, k=regen_maturation_hazard(p)) * dt
+            if advance_stage(
+                tr, fac * maturation_rate(p, t_next, tr.birth, k=regen_maturation_hazard(p), a0=regen_maturation_delay(p)),
+                n_st, dt, rng,
             ):
                 tr.alive = False
+                n_neu += 1
                 if use_neurons:
                     neurons.add(tr.y)
                 if maturation_log is not None:
@@ -699,14 +774,18 @@ def simulate_regen_from_ss(
 
 @njit(cache=True)
 def _fast_phase(
-    y, birth, n, t_start, n_steps, dt, S_base, v0, D, k, a0, curvature, Rd, r_floor, y_cap,
+    y, birth, stage, n, t_start, n_steps, dt, S_base, v0, D, k, a0, n_stages, curvature, Rd, r_floor, y_cap,
     beta, gamma, m_n, use_neurons, ny, nn, areas, log_t, log_r, log_b, nlog,
+    alpha_n, n_neu, m_niche, n_target,
 ):
     """One constant-parameter segment of the particle model (compiled twin of ``simulate_adr``).
 
     Same step order as ``simulate_adr`` / ``simulate_regen_from_ss``: kill neurons, read the
     neuron density, inject at y=0, then move, reflect, and test maturation for each progenitor.
-    Arrays are preallocated; returns ``(n, nn, nlog, overflow)``.
+    Maturation is ``n_stages`` exponential stages at hazard ``n_stages * k`` (``stage`` counts them).
+    With ``alpha_n > 0`` the hazard is scaled by ``niche_factor`` of the neuron count ``n_neu``, which
+    loses each neuron at ``m_niche`` and gains one per maturation.
+    Arrays are preallocated; returns ``(n, nn, nlog, n_neu, overflow)``.
     """
     nb = areas.size
     width = y_cap / nb
@@ -714,7 +793,7 @@ def _fast_phase(
     counts = np.zeros(nb)
     sq = np.sqrt(2.0 * D * dt)
     p_kill_n = 1.0 - np.exp(-m_n * dt)
-    p_mat = 1.0 - np.exp(-k * dt)
+    p_mat = 1.0 - np.exp(-n_stages * k * dt)
     cap = y.size
     overflow = False
     for step in range(n_steps):
@@ -733,6 +812,11 @@ def _fast_phase(
                 if b >= nb:
                     b = nb - 1
                 counts[b] += 1.0
+        if alpha_n > 0.0:
+            if n_neu > 0:
+                n_neu -= np.random.binomial(n_neu, 1.0 - np.exp(-m_niche * dt))
+            fac = (1.0 + alpha_n) / (1.0 + alpha_n * n_neu / n_target)
+            p_mat = 1.0 - np.exp(-n_stages * k * fac * dt)
         S = S_base
         if gamma > 0.0:
             num = 0.0
@@ -753,6 +837,7 @@ def _fast_phase(
                 break
             y[n] = 0.0
             birth[n] = t
+            stage[n] = 0
             n += 1
         i = 0
         while i < n:
@@ -778,6 +863,8 @@ def _fast_phase(
             y[i] = yn
             eligible = a0 <= 1e-12 or (t_next - birth[i]) >= a0
             if eligible and np.random.random() < p_mat:
+                stage[i] += 1
+            if stage[i] >= n_stages:
                 if nlog < log_t.size:
                     log_t[nlog] = t_next
                     log_r[nlog] = Rd - yn
@@ -788,12 +875,39 @@ def _fast_phase(
                 if use_neurons and nn < ny.size:
                     ny[nn] = yn
                     nn += 1
+                n_neu += 1
                 n -= 1
                 y[i] = y[n]
                 birth[i] = birth[n]
+                stage[i] = stage[n]
                 continue
             i += 1
-    return n, nn, nlog, overflow
+    return n, nn, nlog, n_neu, overflow
+
+
+@njit(cache=True)
+def _thin_survivors(y, birth, n, f_surv):
+    """Keep each progenitor with probability ``f_surv`` (ablation); returns the new count."""
+    j = 0
+    for i in range(n):
+        if np.random.random() < f_surv:
+            y[j] = y[i]
+            birth[j] = birth[i]
+            j += 1
+    return j
+
+
+@njit(cache=True)
+def _thin_survivors_staged(y, birth, stage, n, f_surv):
+    """``_thin_survivors`` that also carries each survivor's maturation stage."""
+    j = 0
+    for i in range(n):
+        if np.random.random() < f_surv:
+            y[j] = y[i]
+            birth[j] = birth[i]
+            stage[j] = stage[i]
+            j += 1
+    return j
 
 
 @njit(cache=True)
@@ -809,13 +923,16 @@ def simulate_births_fast(
     T_regen: float,
     dt: float,
     curvature: bool = True,
+    info: Optional[dict] = None,
 ) -> Tuple[Tuple[np.ndarray, np.ndarray, np.ndarray], Tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    """Homeostasis on ``[0, T1]`` (S0, c, k), then regeneration on ``[0, T_regen]`` (S1, c1, k1).
+    """Homeostasis on ``[0, T1]`` (S0, c, k, a0), then regeneration on ``[0, T_regen]`` (S1, c1, k1, a0_1).
 
     Statistically the same model as ``simulate_adr`` followed by ``simulate_regen_from_ss`` with
     real carried-over ages (``initial_births = birth - T1``), compiled for fitting. Returns
     ``(t, r, birth)`` maturation arrays for each segment. Ablation empties the neuron pool and
-    keeps the progenitors.
+    keeps each progenitor with probability ``p.f_surv`` (1 = all survive). Survivors keep their
+    maturation stage (``p.n_stages``). With ``p.alpha_n > 0`` (niche filling) the neuron count starts at
+    ``n_target`` and ablation sets it to 0; ``info``, if given, receives the counts at each segment end.
     """
     Rd = float(p.R_disk)
     y_cap, r_floor = y_inner_cap(Rd, params_r_mouth(p))
@@ -828,28 +945,408 @@ def simulate_births_fast(
     cap = int(max(p.S0, p.S1) * (T1 + T_regen) * 1.5 + 50.0 * np.sqrt(max(p.S0, p.S1) * (T1 + T_regen)) + 500)
     y = np.zeros(cap)
     birth = np.zeros(cap)
+    stage = np.zeros(cap, dtype=np.int64)
     ny = np.zeros(cap)
     out = []
     _seed_numba(int(seed) % (2**32))
     n = 0
-    for seg, (T, S, v0, k) in enumerate(
-        ((T1, p.S0, p.c, p.k), (T_regen, p.S1, p.c1, regen_maturation_hazard(p)))
+    alpha = niche_alpha(p)
+    n_neu = int(round(float(p.n_target))) if alpha > 0.0 else 0
+    for seg, (T, S, v0, k, a0) in enumerate(
+        ((T1, p.S0, p.c, p.k, a0), (T_regen, p.S1, p.c1, regen_maturation_hazard(p), regen_maturation_delay(p)))
     ):
         if seg == 1:
             birth[:n] -= T1  # carried-over progenitors keep their real ages
+            f_surv = float(getattr(p, "f_surv", 1.0))
+            if f_surv < 1.0:
+                n = _thin_survivors_staged(y, birth, stage, n, f_surv)
+            n_neu = 0  # ablation removes all neurons
+        m_niche = float(p.S0) / float(p.n_target) if seg == 0 else float(p.m_n_regen)
         log_t = np.zeros(cap)
         log_r = np.zeros(cap)
         log_b = np.zeros(cap)
         n_steps = int(round(float(T) / float(dt)))
-        n, _, nlog, overflow = _fast_phase(
-            y, birth, n, 0.0, n_steps, float(dt), float(S), float(v0), float(p.D), float(k), a0,
-            bool(curvature), Rd, float(r_floor), float(y_cap), beta, gamma, m_n, use_neurons,
-            ny, 0, areas, log_t, log_r, log_b, 0,
+        n, _, nlog, n_neu, overflow = _fast_phase(
+            y, birth, stage, n, 0.0, n_steps, float(dt), float(S), float(v0), float(p.D), float(k), a0,
+            n_stages(p), bool(curvature), Rd, float(r_floor), float(y_cap), beta, gamma, m_n, use_neurons,
+            ny, 0, areas, log_t, log_r, log_b, 0, alpha, int(n_neu), m_niche, float(p.n_target),
         )
         if overflow:
             raise RuntimeError("simulate_births_fast: preallocated capacity exceeded")
+        if info is not None:
+            info["n_neurons_h_end" if seg == 0 else "n_neurons_r_end"] = int(n_neu)
         out.append((log_t[:nlog].copy(), log_r[:nlog].copy(), log_b[:nlog].copy()))
     return out[0], out[1]
+
+
+# --- Neuron agents with mean-field exclusion -------------------------------------------------
+#
+# Mature neurons are agents on the same inward coordinate as the progenitors. A progenitor that
+# matures becomes a neuron at its position. Neurons move by the Itô step of eq:ito-N-y,
+# dY = (v_N - D_N/(R-Y)) dt + sqrt(2 D_N) dW, with the same reflecting walls, and are removed at
+# hazard m_N(r/R). All neuron parameters are measured (neuron_params.py), not fitted.
+# Exclusion is mean-field on rings of RING_UM: phi = (neurons + progenitors) * pi sigma^2 / ring area,
+# and a progenitor step is accepted with probability 1 - phi of the target ring (rejected: it stays).
+# Neuron steps are always accepted. Ablation removes all neurons.
+# Step order (as in _fast_phase, with the neuron move after the kill):
+#   kill neurons -> move neurons -> ring counts -> inject -> move/reflect/accept -> mature.
+# Neuron moves and acceptance draws use a second random stream, so at sigma = 0 the progenitor
+# draws, and hence the births, are identical to simulate_births_fast for the same seed.
+
+RING_UM = 10.0  # exclusion ring width, µm
+
+
+@dataclass
+class NeuronSpec:
+    """Measured neuron compartment, per condition. Loss rates are per r/R bin (``m_edges``)."""
+
+    v_h: float  # homeostasis inward speed v_N, µm/h
+    D_h: float  # homeostasis D_N, µm²/h
+    v_r: float  # regeneration v_N
+    D_r: float  # regeneration D_N
+    m_edges: np.ndarray  # r/R bin edges of the loss profiles
+    m_shape_h: np.ndarray  # homeostasis loss profile (1/h); rescaled during the burn
+    m_r: np.ndarray  # regeneration loss profile (1/h), used as measured
+    n_target: float  # observed homeostasis neuron count the burn rescaling aims at
+    seed_rR: np.ndarray  # observed first-frame homeostasis r/R; the burn starts from n_target draws
+
+
+def exclusion_rings(Rd: float, y_cap: float, r_floor: float) -> np.ndarray:
+    """Areas (µm²) of the RING_UM-wide rings from the rim (ring 0) to the mouth edge (last ring, partial)."""
+    n_ring = int(np.ceil(float(y_cap) / RING_UM - 1e-9))
+    r_out = float(Rd) - RING_UM * np.arange(n_ring)
+    r_in = np.maximum(r_out - RING_UM, float(r_floor))
+    return np.pi * (r_out * r_out - r_in * r_in)
+
+
+def neuron_burn_scale(m_shape: np.ndarray, m_edges: np.ndarray, rR: np.ndarray, S_ref: float, n_target: float,
+                      s_old: float) -> float:
+    """Loss scale ``s`` so that total loss ``s * sum_i m_shape(r_i)`` equals ``S_ref * N / n_target``.
+
+    With no progenitor death the stationary birth rate is the injection rate ``S_ref = S0``, so
+    the neuron count relaxes to ``n_target`` (dN/dt = births - S0 N / n_target). Keeps ``s_old``
+    when no neuron sits in a bin with nonzero loss.
+    """
+    if rR.size == 0:
+        return float(s_old)
+    b = np.clip(np.searchsorted(m_edges, rR, side="right") - 1, 0, m_shape.size - 1)
+    mean_m = float(np.mean(m_shape[b]))
+    return float(S_ref / (n_target * mean_m)) if mean_m > 0.0 else float(s_old)
+
+
+@njit(cache=True)
+def _aux_normal(aux):
+    """Standard normal from the auxiliary Generator (Box–Muller; numba lacks Generator.normal)."""
+    u1 = aux.random()
+    while u1 <= 1e-300:
+        u1 = aux.random()
+    return np.sqrt(-2.0 * np.log(u1)) * np.cos(2.0 * np.pi * aux.random())
+
+
+@njit(cache=True)
+def _fast_phase_neurons(
+    y, birth, n, step0, n_steps, dt, S_base, v0, D, k, a0, curvature, Rd, r_floor, y_cap,
+    ny, nn, vN, DN, m_edges, m_rates, s, feedback, n_target, excl_area, ring_areas, aux,
+    log_t, log_r, log_b, nlog,
+):
+    """One constant-parameter segment with neuron agents (compiled twin of ``simulate_births_neurons_ref``).
+
+    Progenitor draws (injection, step noise, maturation) use the global stream in the same order
+    as ``_fast_phase``; neuron moves/kills and acceptance draws use ``aux``. ``feedback`` rescales the
+    loss ``s`` every step (burn only, see ``neuron_burn_scale``). Returns ``(n, nn, nlog, s, overflow)``.
+    """
+    nb = ring_areas.size
+    nm = m_rates.size
+    counts = np.zeros(nb)
+    phi = np.zeros(nb)
+    sq = np.sqrt(2.0 * D * dt)
+    sqn = np.sqrt(2.0 * DN * dt)
+    p_mat = 1.0 - np.exp(-k * dt)
+    cap = y.size
+    overflow = False
+    for step in range(n_steps):
+        t = (step0 + step) * dt
+        t_next = t + dt
+        # neuron loss (bin by r/R); burn: rescale so the count relaxes to n_target
+        if feedback and nn > 0:
+            msum = 0.0
+            for i in range(nn):
+                rr = (Rd - ny[i]) / Rd
+                b = nm - 1
+                for j in range(nm):
+                    if rr < m_edges[j + 1]:
+                        b = j
+                        break
+                msum += m_rates[b]
+            if msum > 0.0:
+                s = S_base / (n_target * (msum / nn))
+        j = 0
+        for i in range(nn):
+            rr = (Rd - ny[i]) / Rd
+            b = nm - 1
+            for jj in range(nm):
+                if rr < m_edges[jj + 1]:
+                    b = jj
+                    break
+            if aux.random() >= 1.0 - np.exp(-s * m_rates[b] * dt):
+                ny[j] = ny[i]
+                j += 1
+        nn = j
+        # neuron move: always accepted
+        for i in range(nn):
+            yo = ny[i]
+            v = vN
+            if curvature:
+                v = v - DN / max(Rd - yo, r_floor)
+            yn = yo + v * dt + sqn * _aux_normal(aux)
+            if yn < 0.0:
+                yn = -yn
+            if yn > y_cap:
+                yn = 2.0 * y_cap - yn
+            if yn < 0.0:
+                yn = 0.0
+            if yn > y_cap:
+                yn = y_cap
+            ny[i] = yn
+        # ring occupancy (neurons + progenitors), taken once per step
+        if excl_area > 0.0:
+            counts[:] = 0.0
+            for i in range(nn):
+                b = int(ny[i] / RING_UM)
+                if b >= nb:
+                    b = nb - 1
+                counts[b] += 1.0
+            for i in range(n):
+                b = int(y[i] / RING_UM)
+                if b >= nb:
+                    b = nb - 1
+                counts[b] += 1.0
+            for b in range(nb):
+                phi[b] = min(counts[b] * excl_area / ring_areas[b], 1.0)
+        n_new = np.random.poisson(S_base * dt)
+        for _ in range(n_new):
+            if n >= cap:
+                overflow = True
+                break
+            y[n] = 0.0
+            birth[n] = t
+            n += 1
+        i = 0
+        while i < n:
+            yo = y[i]
+            z = np.random.standard_normal()
+            v = v0
+            if curvature:
+                v = v - D / max(Rd - yo, r_floor)
+            yn = yo + v * dt + sq * z
+            if yn < 0.0:
+                yn = -yn
+            if yn > y_cap:
+                yn = 2.0 * y_cap - yn
+            if yn < 0.0:
+                yn = 0.0
+            if yn > y_cap:
+                yn = y_cap
+            if excl_area > 0.0:
+                b = int(yn / RING_UM)
+                if b >= nb:
+                    b = nb - 1
+                if phi[b] > 0.0 and aux.random() < phi[b]:
+                    yn = yo  # step rejected: target ring crowded
+            y[i] = yn
+            eligible = a0 <= 1e-12 or (t_next - birth[i]) >= a0
+            if eligible and np.random.random() < p_mat:
+                if nlog < log_t.size:
+                    log_t[nlog] = t_next
+                    log_r[nlog] = Rd - yn
+                    log_b[nlog] = birth[i]
+                    nlog += 1
+                else:
+                    overflow = True
+                if nn < ny.size:
+                    ny[nn] = yn
+                    nn += 1
+                else:
+                    overflow = True
+                n -= 1
+                y[i] = y[n]
+                birth[i] = birth[n]
+                continue
+            i += 1
+    return n, nn, nlog, s, overflow
+
+
+def _neuron_seed_y(spec: NeuronSpec, Rd: float, y_cap: float, aux: np.random.Generator) -> np.ndarray:
+    """``round(n_target)`` neurons drawn from the observed first-frame homeostasis r/R."""
+    rR = aux.choice(np.asarray(spec.seed_rR, dtype=float), size=int(round(spec.n_target)), replace=True)
+    return np.clip(Rd * (1.0 - rR), 0.0, y_cap)
+
+
+def simulate_births_neurons(
+    p: Params,
+    spec: NeuronSpec,
+    seed: int,
+    *,
+    T_burn: float,
+    T1: float,
+    T_regen: float,
+    dt: float,
+    curvature: bool = True,
+) -> Tuple[Tuple[np.ndarray, np.ndarray, np.ndarray], Tuple[np.ndarray, np.ndarray, np.ndarray], dict]:
+    """``simulate_births_fast`` with neuron agents and exclusion radius ``p.sigma`` (µm).
+
+    Homeostasis on ``[0, T1]``: neurons start as ``n_target`` draws from the observed first frame,
+    the loss scale is rescaled every step on ``[0, T_burn]`` and frozen after. Ablation at ``T1``
+    removes all neurons and keeps each progenitor with probability ``f_surv``; regeneration on
+    ``[0, T_regen]`` uses the regeneration neuron parameters, unscaled. The ``beta``/``gamma``
+    couplings are not part of this model. Returns the two maturation logs, as
+    ``simulate_births_fast``, and a dict of neuron diagnostics.
+    """
+    if float(getattr(p, "beta", 0.0) or 0.0) > 0.0 or float(getattr(p, "gamma", 0.0) or 0.0) > 0.0:
+        raise ValueError("simulate_births_neurons does not support beta/gamma")
+    if niche_alpha(p) > 0.0:
+        raise ValueError("simulate_births_neurons does not support alpha_n (niche filling)")
+    Rd = float(p.R_disk)
+    y_cap, r_floor = y_inner_cap(Rd, params_r_mouth(p))
+    areas = exclusion_rings(Rd, y_cap, r_floor)
+    excl = float(np.pi * float(p.sigma) ** 2)
+    a0 = float(getattr(p, "a0", 0.0) or 0.0)
+    cap = int(max(p.S0, p.S1) * (T1 + T_regen) * 1.5 + 50.0 * np.sqrt(max(p.S0, p.S1) * (T1 + T_regen)) + 500)
+    y = np.zeros(cap)
+    birth = np.zeros(cap)
+    ny = np.zeros(cap + int(round(spec.n_target)) + 10)
+    aux = np.random.default_rng([int(seed) % (2**32), 7])
+    seed_y = _neuron_seed_y(spec, Rd, y_cap, aux)
+    ny[: seed_y.size] = seed_y
+    nn = int(seed_y.size)
+    edges = np.asarray(spec.m_edges, dtype=float)
+    _seed_numba(int(seed) % (2**32))
+    n_tot = int(round(float(T1) / float(dt)))
+    n_burn = min(int(round(float(T_burn) / float(dt))), n_tot)
+    log_t = np.zeros(cap)
+    log_r = np.zeros(cap)
+    log_b = np.zeros(cap)
+    s = 1.0
+    n, nlog = 0, 0
+    info = {}
+    for step0, n_steps, fb in ((0, n_burn, True), (n_burn, n_tot - n_burn, False)):
+        n, nn, nlog, s, overflow = _fast_phase_neurons(
+            y, birth, n, step0, n_steps, float(dt), float(p.S0), float(p.c), float(p.D), float(p.k), a0,
+            bool(curvature), Rd, float(r_floor), float(y_cap), ny, nn, float(spec.v_h), float(spec.D_h),
+            edges, np.asarray(spec.m_shape_h, dtype=float), float(s), fb, float(spec.n_target), excl, areas,
+            aux, log_t, log_r, log_b, nlog,
+        )
+        if overflow:
+            raise RuntimeError("simulate_births_neurons: preallocated capacity exceeded")
+        info["n_neurons_burn_end" if fb else "n_neurons_h_end"] = int(nn)
+    info["m_scale"] = float(s)
+    ss = (log_t[:nlog].copy(), log_r[:nlog].copy(), log_b[:nlog].copy())
+    birth[:n] -= T1
+    f_surv = float(getattr(p, "f_surv", 1.0))
+    if f_surv < 1.0:
+        n = _thin_survivors(y, birth, n, f_surv)
+    nlog = 0
+    n_steps = int(round(float(T_regen) / float(dt)))
+    n, nn, nlog, _, overflow = _fast_phase_neurons(
+        y, birth, n, 0, n_steps, float(dt), float(p.S1), float(p.c1), float(p.D),
+        float(regen_maturation_hazard(p)), float(regen_maturation_delay(p)), bool(curvature), Rd,
+        float(r_floor), float(y_cap), ny, 0, float(spec.v_r), float(spec.D_r), edges,
+        np.asarray(spec.m_r, dtype=float), 1.0, False, float(spec.n_target), excl, areas, aux,
+        log_t, log_r, log_b, nlog,
+    )
+    if overflow:
+        raise RuntimeError("simulate_births_neurons: preallocated capacity exceeded")
+    info["n_neurons_r_end"] = int(nn)
+    reg = (log_t[:nlog].copy(), log_r[:nlog].copy(), log_b[:nlog].copy())
+    return ss, reg, info
+
+
+def simulate_births_neurons_ref(
+    p: Params,
+    spec: NeuronSpec,
+    seed: int,
+    *,
+    T_burn: float,
+    T1: float,
+    T_regen: float,
+    dt: float,
+    curvature: bool = True,
+) -> Tuple[Tuple[np.ndarray, np.ndarray, np.ndarray], Tuple[np.ndarray, np.ndarray, np.ndarray], dict]:
+    """Readable reference for ``simulate_births_neurons`` (numpy, vectorized per step; same model and
+    step order, different random streams, so it agrees in distribution only)."""
+    if niche_alpha(p) > 0.0:
+        raise ValueError("simulate_births_neurons_ref does not support alpha_n (niche filling)")
+    rng = np.random.default_rng(seed)
+    Rd = float(p.R_disk)
+    y_cap, r_floor = y_inner_cap(Rd, params_r_mouth(p))
+    areas = exclusion_rings(Rd, y_cap, r_floor)
+    nb = areas.size
+    excl = float(np.pi * float(p.sigma) ** 2)
+    edges = np.asarray(spec.m_edges, dtype=float)
+
+    def ring_of(yy: np.ndarray) -> np.ndarray:
+        return np.minimum((yy / RING_UM).astype(int), nb - 1)
+
+    def step_y(yy: np.ndarray, v: float, Dv: float) -> np.ndarray:
+        drift = ito_drift_y(v, Dv, np.maximum(Rd - yy, r_floor)) if curvature else v
+        out = yy + drift * dt + np.sqrt(2.0 * Dv * dt) * rng.standard_normal(yy.size)
+        out = np.where(out < 0.0, -out, out)
+        out = np.where(out > y_cap, 2.0 * y_cap - out, out)
+        return np.clip(out, 0.0, y_cap)
+
+    def segment(y, birth, ny, t0_steps, n_steps, S, v0, k, a0, vN, DN, m_rates, s, feedback):
+        logs = []
+        for step in range(n_steps):
+            t = (t0_steps + step) * dt
+            t_next = t + dt
+            m_i = m_rates[np.clip(np.searchsorted(edges, (Rd - ny) / Rd, side="right") - 1, 0, m_rates.size - 1)]
+            if feedback and ny.size and m_i.mean() > 0.0:
+                s = S / (spec.n_target * m_i.mean())
+            ny = ny[rng.random(ny.size) >= 1.0 - np.exp(-s * m_i * dt)]  # kill neurons
+            ny = step_y(ny, vN, DN) if ny.size else ny  # move neurons
+            if excl > 0.0:  # ring occupancy
+                cnt = np.bincount(ring_of(np.concatenate([ny, y])), minlength=nb).astype(float)
+                phi = np.minimum(cnt * excl / areas, 1.0)
+            n_new = rng.poisson(S * dt)  # inject
+            y = np.concatenate([y, np.zeros(n_new)])
+            birth = np.concatenate([birth, np.full(n_new, t)])
+            yn = step_y(y, v0, p.D)  # move / reflect
+            if excl > 0.0:
+                yn = np.where(rng.random(y.size) < phi[ring_of(yn)], y, yn)  # accept with prob 1 - phi
+            y = yn
+            elig = (a0 <= 1e-12) | ((t_next - birth) >= a0)  # mature
+            mat = elig & (rng.random(y.size) < 1.0 - np.exp(-k * dt))
+            if np.any(mat):
+                logs.append(np.c_[np.full(mat.sum(), t_next), Rd - y[mat], birth[mat]])
+                ny = np.concatenate([ny, y[mat]])
+                y, birth = y[~mat], birth[~mat]
+        log = np.concatenate(logs) if logs else np.zeros((0, 3))
+        return y, birth, ny, s, log
+
+    ny = _neuron_seed_y(spec, Rd, y_cap, rng)
+    y = np.zeros(0)
+    birth = np.zeros(0)
+    a0 = float(getattr(p, "a0", 0.0) or 0.0)
+    n_tot = int(round(float(T1) / float(dt)))
+    n_burn = min(int(round(float(T_burn) / float(dt))), n_tot)
+    m_h = np.asarray(spec.m_shape_h, dtype=float)
+    info = {}
+    y, birth, ny, s, log_b = segment(y, birth, ny, 0, n_burn, p.S0, p.c, p.k, a0, spec.v_h, spec.D_h, m_h, 1.0, True)
+    info["n_neurons_burn_end"] = int(ny.size)
+    y, birth, ny, s, log_h = segment(y, birth, ny, n_burn, n_tot - n_burn, p.S0, p.c, p.k, a0, spec.v_h, spec.D_h,
+                                     m_h, s, False)
+    info["n_neurons_h_end"] = int(ny.size)
+    info["m_scale"] = float(s)
+    ss = np.concatenate([log_b, log_h])
+    keep = rng.random(y.size) < float(getattr(p, "f_surv", 1.0))  # ablation
+    y, birth = y[keep], birth[keep] - T1
+    y, birth, ny, _, reg = segment(
+        y, birth, np.zeros(0), 0, int(round(float(T_regen) / float(dt))), p.S1, p.c1,
+        regen_maturation_hazard(p), regen_maturation_delay(p), spec.v_r, spec.D_r, np.asarray(spec.m_r, float),
+        1.0, False,
+    )
+    info["n_neurons_r_end"] = int(ny.size)
+    return (ss[:, 0], ss[:, 1], ss[:, 2]), (reg[:, 0], reg[:, 1], reg[:, 2]), info
 
 
 def _run_homeostasis_burn(
@@ -922,6 +1419,7 @@ def run_flat_ss_then_regen(
     )
     initial_ys = [float(tr.y) for tr in tracked_end if tr.alive]
     initial_births = [float(tr.birth) - T1 for tr in tracked_end if tr.alive]
+    initial_stages = [int(tr.stage) for tr in tracked_end if tr.alive]
     n_snap_reg = max(40, int(round(T_regen)))
     snap_reg = np.linspace(0.0, T_regen, n_snap_reg)
     parts, y_cent2, H2 = simulate_regen_from_ss(
@@ -939,6 +1437,7 @@ def run_flat_ss_then_regen(
         max_traj_particles=140,
         maturation_log=mat_reg,
         initial_births=initial_births,
+        initial_stages=initial_stages,
     )
     return FlatSsRegenSim(parts=parts, y_cent=y_cent2, H=H2, mat_ss=mat_ss, mat_reg=mat_reg, snap_reg=snap_reg)
 
@@ -1065,7 +1564,7 @@ def plot_homeostasis_variant(p: Params, seed: int, out_path: str, *, curvature: 
 
     supt = (
         rf"Homeostasis — {mode_title} sim., $t\in[{T0},{T1}]$: "
-        rf"$D={p.D}$, $c={p.c}$, $k={p.k}$, $S_0={p.S0}$"
+        rf"$D_P={p.D}$, $v_P={p.c}$, $c_{{\rm diff}}={p.k}$, $S_0={p.S0}$"
     )
     if curvature:
         supt += rf", $R={R_disk:g}$"
@@ -1457,7 +1956,7 @@ def plot_regeneration_variant(
 
     fig.suptitle(
         rf"Regeneration — {mode}: SS burn $[0,{T1:g}]$ then $S_1$ on $[0,{T_regen:g}]$ "
-        rf"({n_snap} snaps); $\Delta S={dS}$, $D={p.D}$, $c_1={p.c1}$, $k={p.k}$ (SS $c={p.c}$)",
+        rf"({n_snap} snaps); $\Delta S={dS}$, $D_P={p.D}$, $v_{{P,1}}={p.c1}$, $c_{{\rm diff}}={p.k}$ (SS $v_P={p.c}$)",
         y=0.995,
     )
     for ax in axes.ravel():
@@ -1769,14 +2268,14 @@ def plot_observable_neuron_birth_r_vs_t(
             1.0 + v_rr_ss * tf_theory,
             "k:",
             lw=1.5,
-            label=rf"SS theory ($c$), slope $={v_rr_ss:.5f}$",
+            label=rf"SS theory ($v_P$), slope $={v_rr_ss:.5f}$",
         )
         ax_mu.plot(
             tf_theory,
             1.0 + v_rr_reg * tf_theory,
             "k--",
             lw=1.5,
-            label=rf"regen theory ($c_1$), slope $={v_rr_reg:.5f}$",
+            label=rf"regen theory ($v_{{P,1}}$), slope $={v_rr_reg:.5f}$",
         )
     else:
         tf_theory = tf_fit
@@ -1850,8 +2349,8 @@ def plot_observable_neuron_birth_r_vs_t(
     style_birth_plot_legend(ax_var, loc="best")
 
     fig.suptitle(
-        rf"Simulated births ({mode}): $R={R_disk:g}$, $k={p.k:g}$, "
-        rf"$S_1={p.S1:g}$, $c={p.c:g}$, $c_1={p.c1:g}$, replicates={n_rep}",
+        rf"Simulated births ({mode}): $R={R_disk:g}$, $c_{{\rm diff}}={p.k:g}$, "
+        rf"$S_1={p.S1:g}$, $v_P={p.c:g}$, $v_{{P,1}}={p.c1:g}$, replicates={n_rep}",
         y=0.995,
     )
     fig.text(
@@ -2095,7 +2594,7 @@ def run_parameter_sweep(args: argparse.Namespace, paths_to_suffix: Tuple[Tuple[s
                     p = replace(p0, k=float(k), S1=float(s1), c=float(c), c1=float(c1))
                     paths = resolve_output_paths(p, args, paths_to_suffix)
                     print(
-                        f"[{case_i}/{n_case}] k={p.k:g}, S1={p.S1:g}, c={p.c:g}, c1={p.c1:g}",
+                        f"[{case_i}/{n_case}] c_diff={p.k:g}, S1={p.S1:g}, v_P={p.c:g}, v_P,1={p.c1:g}",
                         flush=True,
                     )
                     wrote = run_one_case(

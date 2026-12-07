@@ -1,0 +1,231 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\title{Two-Dimensional Agent-Based Progenitor Model}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent Code: \texttt{agent2d\_fast.py} (numba twin, used by \texttt{fit\_birth\_fan\_adr.py --sim2d}),
+\texttt{agent2d\_helpers.py} and \texttt{agent2d\_sim.py} (reference). Adapted from
+lienkaemper/JellySims (commit 79e5f6a). Journal: \texttt{journals/2026-12-04\_agent2d.md}.
+The one-dimensional model it is compared with is in \texttt{birth\_fan\_adr\_derivation.tex}.
+
+\section{Geometry, units and parameters}
+
+Each progenitor is a point $\bm{x}=(x,y)$ in the annulus
+\begin{equation}
+\Omega=\{\bm{x}:\ r_m\le |\bm{x}|\le R\},\qquad r=|\bm{x}|,\quad \hat{\bm r}=\bm{x}/r,
+\end{equation}
+with the mouth center at the origin, rim radius $R=1269.5~\mu$m and mouth-edge radius
+$r_m=253.3~\mu$m (pooled values used by the fitter). Lengths are in $\mu$m and times in hours.
+Ablation happens at $t=T_1$. Parameters with subscript 1 apply for $t>T_1$; when a subscript-1
+parameter is not split from its homeostatic value it equals it.
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+symbol & code name & units & meaning \\
+\midrule
+$v_P,\ v_{P,1}$ & \texttt{c, c1} & $\mu$m/h & inward drift speed of progenitors \\
+$D_P$ & \texttt{D} & $\mu$m$^2$/h & progenitor diffusion coefficient \\
+$c_{\rm diff},\ c_{{\rm diff},1}$ & \texttt{k, k1} & h$^{-1}$ & maturation hazard \\
+$a_0,\ a_{0,1}$ & \texttt{a0, a0\_1} & h & maturation delay (0 for immediate fits) \\
+$S_0,\ S_1$ & \texttt{S0, S1} & h$^{-1}$ & injection rate (whole animal) \\
+$n_b$ & \texttt{n\_bulbs} & -- & number of rim bulbs (12) \\
+$v_N,\ D_N,\ m_N$ & -- & $\mu$m/h, $\mu$m$^2$/h, h$^{-1}$ & neuron drift, diffusion, loss (reference only) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Agent dynamics}
+
+\subsection{Motion}
+Progenitors move by the It\^o process
+\begin{equation}
+d\bm{x}_t=-v_P\,\hat{\bm r}\,dt+\sqrt{2D_P}\,d\bm{W}_t ,
+\label{eq:2d-sde}
+\end{equation}
+with $\bm W_t$ a standard two-dimensional Wiener process, and specular reflection at $r=R$ and
+$r=r_m$. The drift points at the mouth with constant speed; the noise is isotropic in $x,y$.
+
+The 2D code has no explicit curvature term. Applying It\^o's lemma to $r=|\bm x|$
+($\nabla r=\hat{\bm r}$, $\nabla^2 r=1/r$ in 2D) gives
+\begin{equation}
+dr_t=\Bigl(-v_P+\frac{D_P}{r_t}\Bigr)dt+\sqrt{2D_P}\,dW_t ,
+\label{eq:2d-radial}
+\end{equation}
+which, with $y=R-r$, is the 1D model's curvature drift $dy=(v_P-D_P/(R-y))\,dt+\sqrt{2D_P}\,dW$
+(\texttt{eq:ito-y} in the derivation). The 2D walk produces the curvature term on its own.
+
+\subsection{Injection}
+New progenitors appear at the rim, at one of $n_b$ evenly spaced bulbs:
+\begin{equation}
+N_{\rm new}(t,t+dt)\sim{\rm Poisson}(S\,dt),\qquad
+\bm{x}_{\rm new}=R\bigl(\cos\tfrac{2\pi j}{n_b},\ \sin\tfrac{2\pi j}{n_b}\bigr),\quad
+j\sim{\rm Uniform}\{0,\dots,n_b-1\},
+\label{eq:2d-inject}
+\end{equation}
+with $S=S_0$ for $t\le T_1$ and $S=S_1$ after. Each new cell has age $a=0$.
+
+\subsection{Maturation (birth)}
+A progenitor of age $a$ matures with hazard
+\begin{equation}
+\lambda(a)=c_{\rm diff}\,\mathbf{1}[a\ge a_0],
+\label{eq:2d-hazard}
+\end{equation}
+with $(c_{\rm diff},a_0)\to(c_{{\rm diff},1},a_{0,1})$ after ablation. On maturation the cell leaves
+the progenitor pool and a birth $(t,\ r=|\bm x|,\ t_{\rm inj})$ is recorded. Progenitors do not
+die, and all of them survive ablation ($f_{\rm surv}=1$).
+
+\subsection{Ablation and the post-ablation gap rule}
+At $T_1$ all neurons are removed, progenitors are kept, and the parameters switch to their
+subscript-1 values. Imaging resumes 8~h later. Fixed rule (2026-12-04): any progenitor that
+matures in
+\begin{equation}
+T_1<t\le T_1+8~\text{h}
+\label{eq:2d-gap}
+\end{equation}
+is wiped. It is removed from the pool and not recorded as a birth (the count is kept as
+\texttt{n\_wiped\_gap}). The 1D model's \texttt{--gap-weight} score has no 2D counterpart.
+
+\subsection{Neurons (reference simulation only)}
+In \texttt{agent2d\_sim.py} matured cells become neurons that move and are lost:
+\begin{equation}
+d\bm{x}_t=-v_N\,\hat{\bm r}\,dt+\sqrt{2D_N}\,d\bm{W}_t,\qquad
+\Pr(\text{lost in }dt)=1-e^{-m_N\,dt},
+\end{equation}
+with $v_N=2.71~\mu$m/h and $D_N=76.9~\mu$m$^2$/h in homeostasis, and $v_N=3.62~\mu$m/h and
+$D_N=66.6~\mu$m$^2$/h after ablation, all measured from the tracks (\texttt{neuron\_params.csv}).
+Without feedback, neurons do not act on progenitors and the twin does not simulate them.
+
+\subsection{Neuron feedback: local niche filling (2026-12-06)}
+With $\alpha_N>0$ both simulations track neuron positions in both phases, and the hazard
+\eqref{eq:2d-hazard} becomes
+\begin{equation}
+\lambda(a,\bm x)=c_{\rm diff}\,\mathbf{1}[a\ge a_0]\,
+\frac{1+\alpha_N}{1+\alpha_N\,\rho_N(\bm x)/\rho_{\rm target}},\qquad
+\rho_N(\bm x)=\frac{\#\{\text{neurons with }|\bm x_n-\bm x|<\ell\}}{A_\ell(|\bm x|)},\qquad
+\rho_{\rm target}=\frac{N_{\rm target}}{\pi(R^2-r_m^2)},
+\label{eq:2d-niche}
+\end{equation}
+with $\ell=200~\mu$m (fixed) and $N_{\rm target}=241.6$, the observed mean homeostasis neuron count.
+$A_\ell(r)$ is the area of the disk of radius $\ell$ around a point at radius $r$ inside the annulus:
+\begin{equation}
+A_\ell(r)=\int_{\max(r_m,\,r-\ell)}^{\min(R,\,r+\ell)}2\rho\,
+\arccos\!\Bigl[\mathrm{clip}\Bigl(\frac{\rho^2+r^2-\ell^2}{2\rho r},-1,1\Bigr)\Bigr]\,d\rho .
+\end{equation}
+The hazard is $c_{\rm diff}$ at the target density and $(1+\alpha_N)c_{\rm diff}$ where there are no
+neurons. It is the 1D niche model with the global count $N/N_{\rm target}$ replaced by the local
+density; $\rho_{\rm target}$ is only a fixed density scale.
+
+No steady state is imposed on the neurons: the observed homeostasis counts roughly double during
+the movies, and the measured loss cannot balance the fitted source at $N_{\rm target}$. Instead,
+\begin{itemize}
+\item during the progenitor burn, $0<t\le T_{\rm burn}=\max(80,\,a_0+6/c_{\rm diff})$~h, the neurons are
+the matched animal's observed first frame (positions scaled by its disk radius), frozen: they do
+not move or get lost, and maturations do not add neurons;
+\item from imaging start ($t>T_{\rm burn}$) neurons move by the neuron SDE above and are lost at the
+measured profile $m_N(r/R)$ (\texttt{neuron\_loss\_profile.csv}, losses over exposure pooled over the
+condition's animals; homeostasis $14.6,\,3.2,\,1.7,\,3.0,\,2.4,\,1.3,\,0.4\times10^{-3}$~h$^{-1}$ in the
+bins $r/R$ 0--0.3, 0.3--0.45, 0.45--0.6, 0.6--0.7, 0.7--0.8, 0.8--0.9, 0.9--1); each maturation adds a
+neuron at the progenitor's position;
+\item ablation removes every neuron; afterwards neurons use the regen $v_N$, $D_N$ and $m_N(r/R)$,
+and cells wiped in the gap never become neurons.
+\end{itemize}
+$\alpha_N$ is fitted (\texttt{--sim2d --niche}); $S_0$ stays free.
+
+\section{Discretization}
+Time step $dt=0.08$~h. Each step, in this order:
+\begin{enumerate}
+\item at the first step with $t>T_1$: ablate (remove neurons, switch parameters);
+\item move: $\bm x\leftarrow\bm x-v_P\hat{\bm r}\,dt+\sqrt{2D_P\,dt}\,\bm\xi$,
+$\bm\xi\sim\mathcal N(0,I_2)$, then reflect;
+\item move neurons (with feedback, or in the reference);
+\item mature: each progenitor with $a\ge a_0$ matures with probability $1-e^{-\lambda\,dt}$, with
+$\rho_N$ counted from the neurons present before this step's maturations; wipe it instead if
+\eqref{eq:2d-gap} holds, otherwise add a neuron at its position;
+\item neuron loss;
+\item inject by \eqref{eq:2d-inject}.
+\end{enumerate}
+Reflection: if a step ends outside $\Omega$, the segment is cut where it first meets the crossed
+circle ($r=R$ or $r=r_m$), and the remainder is mirrored about the outward normal
+$\bm n=\bm x_{\rm hit}/r_{\rm wall}$,
+\begin{equation}
+\bm{\Delta}_{\rm rem}\leftarrow\bm{\Delta}_{\rm rem}-2(\bm{\Delta}_{\rm rem}\cdot\bm n)\,\bm n,
+\end{equation}
+repeated until the endpoint lies in $\Omega$ (at most 50 times, then the point is put back
+radially). Homeostasis starts from an empty disk and runs for a burn of
+$\max(80,\ a_0+6/c_{\rm diff})$~h before the observed window.
+
+\section{Continuum limit}
+Let $\rho(\bm x,a,t)$ be the progenitor density per unit area and age. Equations
+\eqref{eq:2d-sde}--\eqref{eq:2d-hazard} give
+\begin{align}
+\partial_t\rho+\partial_a\rho&=D_P\nabla^2\rho+\frac{v_P}{r}\,\partial_r\!\left(r\rho\right)
+-\lambda(a)\,\rho, \label{eq:2d-fp}\\
+\rho(\bm x,0,t)&=S\,\frac{1}{n_b}\sum_{j=0}^{n_b-1}\delta\bigl(\bm x-\bm x_j\bigr),\\
+\hat{\bm r}\cdot\bigl(D_P\nabla\rho+v_P\hat{\bm r}\rho\bigr)&=0\quad\text{at } r=r_m,\ R
+\quad\text{(no flux)},
+\end{align}
+with $\bm x_j$ the bulb positions. The birth rate density is $\lambda(a)\rho$, so the expected
+birth rate is $B(t)=\int_\Omega\int_0^\infty\lambda(a)\rho\,da\,dA$, minus the wiped births during
+the gap. Averaging over angle, the line density $n(r,a,t)=\int_0^{2\pi}\rho\,r\,d\theta$ obeys
+\begin{equation}
+\partial_t n+\partial_a n=-\partial_r\Bigl[\Bigl(-v_P+\frac{D_P}{r}\Bigr)n\Bigr]+D_P\,\partial_r^2 n
+-\lambda(a)\,n ,
+\end{equation}
+which is the 1D curvature model with a rim source. The two models therefore differ only in
+(i) the 12 point sources versus a uniform rim line, which affects only the angular distribution,
+and (ii) the post-ablation gap wipe, which the 1D fits handle with the gap score instead. In
+homeostasis the progenitor pool holds $S_0(a_0+1/c_{\rm diff})$ cells.
+
+\section{Checks}
+\begin{itemize}
+\item 2D reference vs 1D model, homeostasis, parameters of the 1D fit with $v_{P,1}$ tied:
+1.906 vs 1.903 births/h, mean birth $r/R$ 0.779 in both, KS $p=0.96$ on birth radii
+(\texttt{agent2d\_vs\_1d.py}).
+\item Numba twin vs reference (delayed fit, $c_{{\rm diff},1}=0.5\,c_{\rm diff}$): birth rates,
+wiped counts and birth radii agree (\texttt{agent2d\_twin\_check.py}).
+\item Numba twin vs reference with feedback ($\alpha_N=3$, homeostasis1 first frame frozen until
+200~h; 160 reference and 400 twin seeds): births per h 2.200 vs 2.218 (homeostasis) and 2.690 vs 2.688
+(regeneration), neurons at the end 316.6 vs 316.6, KS $p=0.62$ and $0.74$ on birth radii.
+\item Burn: 600~h of extra burn changes no fitted statistic by more than $|z|=1.4$, except a
+$+0.001$ rim-ward shift in homeostatic mean $r/R$ for the two immediate fits with $S_1$ free
+($z\approx2.4$, about 1/8 of the data's SE).
+\end{itemize}
+
+\section{2D fits}
+Same loss as the 1D fits (full Poisson NLL plus front term). Grid: immediate vs delayed,
+$S_1$ free vs $S_1=S_0$, $c_{{\rm diff},1}=c_{\rm diff}$ vs free; $v_{P,1}$ free, $f_{\rm surv}=1$,
+$n_{\rm st}=1$. Held-out loss (mean over 24 blocks of 32 replicates; lower is better):
+
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+model & 1D fit, 1D sim & 2D fit, 2D sim & 2D fit, 1D sim \\
+\midrule
+immediate & 520.9 & 526.1 & 526.1 \\
+immediate, $c_{{\rm diff},1}$ free & 521.0 & 528.9 & 528.3 \\
+immediate, $S_1=S_0$ & 564.0 & 569.8 & 568.9 \\
+immediate, $S_1=S_0$, $c_{{\rm diff},1}$ free & 567.3 & 571.1 & 569.2 \\
+delayed & 530.8 & 528.7 & 527.7 \\
+delayed, $c_{{\rm diff},1}$ free & 530.7 & 525.2 & 525.1 \\
+delayed, $S_1=S_0$ & 535.3 & 544.1 & 538.7 \\
+delayed, $S_1=S_0$, $c_{{\rm diff},1}$ free & -- & 547.8 & 545.4 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The 2D model does not improve on the 1D model. Tying $S_1=S_0$ costs 15--45, $c_{{\rm diff},1}$ stays
+close to $c_{\rm diff}$, and immediate vs delayed maturation differ by about 5 or less.
+Data-vs-simulation figures for each fit are in
+\texttt{outputs/birth\_fan\_adr/fit\_2d/<model>/}.
+
+\end{document}

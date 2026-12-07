@@ -4,16 +4,26 @@ Fit the particle-ADR progenitor model (hours, µm) to observed P→N births.
 
 Primary pair: homeostasis1 vs regen1 (regen2 is a held-out check). Use ``--pool`` to
 optimize against pooled homeostasis1+2 vs regen1+2. The default geometry is the
-curvature Itô SDE, ``dY = (c - D/(R-y)) dt`` (tex eq. ito-y; ``--flat`` for Cartesian
+curvature Itô SDE, ``dY = (v_P - D_P/(R-y)) dt`` (tex eq. ito-y; ``--flat`` for Cartesian
 drift). Ablation keeps the homeostatic progenitor pool; regeneration is a joint step
 in source $S$ and inward drift $c$ (see birth_fan_adr_derivation.tex). Pooled curvature
 runs start from ``moment_init`` unless ``--init-from`` is set.
 
-Free parameters (always): $c$, $c_1$, $k$, $D$, $S_0$, $S_1$.
-With ``--delay-k``, also fit the maturation delay $a_0$ ($k=0$ until age $a_0$).
-With ``--tie-c1``, regeneration uses the same drift as homeostasis ($c_1=c$).
+Notation follows the tex (code name -> tex symbol): ``c`` -> $v_P$, ``c1`` -> $v_{P,1}$,
+``k`` -> $c_{\rm diff}$, ``k1`` -> $c_{{\rm diff},1}$, ``D`` -> $D_P$, ``a0`` -> $a_0$,
+``a0_1`` -> $a_{0,1}$, ``f_surv`` -> $f_{\rm surv}$, ``n_stages`` -> $n_{\rm st}$. Variable and CSV
+column names keep the code names; plot labels and printed output use the tex symbols.
+
+Free parameters (always): $v_P$, $v_{P,1}$, $c_{\rm diff}$, $D_P$, $S_0$, $S_1$.
+With ``--delay-k``, also fit the maturation delay $a_0$ ($c_{\rm diff}=0$ until age $a_0$).
+With ``--tie-c1``, regeneration uses the same drift as homeostasis ($v_{P,1}=v_P$).
 With ``--tie-s1``, regeneration uses the same source as homeostasis ($S_1=S_0$).
-With ``--density-speed``, inward speed is $v/(1+\beta\rho_N)$. Ablation clears neurons, so the speed starts at the bare $c$ or $c_1$ and falls as they return. $\beta$ is fitted; neuron removal $m_N=0.02\,\mathrm{h}^{-1}$ is fixed.
+With ``--density-speed``, inward speed is $v/(1+\beta\rho_N)$. Ablation clears neurons, so the speed starts at the bare $v_P$ or $v_{P,1}$ and falls as they return. $\beta$ is fitted; neuron removal $m_N=0.02\,\mathrm{h}^{-1}$ is fixed.
+With ``--fsurv``, each progenitor survives ablation with probability $f_{\rm surv}$ (fitted).
+With ``--niche``, maturation is $c_{\rm diff}(1+\alpha_N)/(1+\alpha_N N/N_{\rm target})$ with $N$ the total
+neuron count ($\alpha_N$ fitted; ablation sets $N=0$). ``--gap-weight`` scores the number of cells matured
+in the unobserved post-ablation gap (present at the first regen frame) as a Poisson half-deviance.
+With ``--stages n``, maturation is $n_{\rm st}=n$ sequential stages at hazard $n\,c_{\rm diff}$ each.
 
 Loss (weighted):
   - Poisson NLL of a $(t, r/R)$ histogram (homeostasis + regeneration)
@@ -50,10 +60,49 @@ import pandas as pd
 from scipy.optimize import minimize
 
 from birth_fan_adr_particle_sim import (
+    NeuronSpec,
     Params,
     hist_y_max,
     simulate_births_fast,
+    simulate_births_neurons,
 )
+import agent2d_fast
+_DEFAULT_NEURON_DIR = agent2d_fast.NEURON_DIR
+from agent2d_fast import first_frame_neurons, sim2d_rep, simulate_births_2d_fast
+
+# --sim2d --niche: reference neuron count N_target of the local feedback, set in main() to the mean
+# neurons per frame of the pooled homeostasis animals (homeostasis1+2: 241.6, Params default; 1-4: 273.7).
+N_TARGET: Optional[float] = None
+
+
+def mean_neuron_count(animals) -> float:
+    """Mean neurons per imaged frame, averaged over animals (the definition behind Params.n_target)."""
+    return float(np.mean([load_processed_tracks(a).groupby("real_time").size().mean() for a in animals]))
+
+
+# --workers: replicates of a --sim2d evaluation run in a process pool (same seeds, same results).
+N_WORKERS = 1
+_POOL = None
+
+
+def _pool():
+    global _POOL
+    if _POOL is None:
+        import multiprocessing as mp
+        from concurrent.futures import ProcessPoolExecutor
+
+        ctx = mp.get_context("fork" if "fork" in mp.get_all_start_methods() else "spawn")
+        _POOL = ProcessPoolExecutor(max_workers=N_WORKERS, mp_context=ctx)
+    return _POOL
+
+_FIRST_FRAMES: dict = {}
+
+
+def _first_frame(animal: str) -> np.ndarray:
+    """Cached observed first-frame neuron positions (units of R) for the 2D neuron feedback."""
+    if animal not in _FIRST_FRAMES:
+        _FIRST_FRAMES[animal] = first_frame_neurons(animal)
+    return _FIRST_FRAMES[animal]
 from real_data_birth_front_plots import (
     PIXEL_TO_MICRONS,
     load_processed_tracks,
@@ -80,6 +129,39 @@ BURN_K_LIFETIMES = 6.0  # burn covers a0 + 6/k so the progenitor pool is within 
 BURN_NEURON_LIFETIMES = 5.0  # with beta/gamma, the neuron pool also needs ~5/m_n
 DEFAULT_PRE_IMAGE_H = 8.0  # unobserved hours between ablation and the first regen frame
 HELDOUT_SEED = 1_000_003
+# Histogram likelihood. "per-event": 0.35 * NLL / N (pre-2026-10-22 default; nearly blind to the
+# overall rate). "full": un-normalized Poisson log-likelihood ratio against the saturated model
+# (half the deviance) on the pooled data counts, so counts and the (t, r/R) shape carry their
+# real statistical weight. Set from ``--nll``.
+NLL_MODE = "full"
+FULL_NLL_FLOOR = 1e-2  # expected count floor per bin in "full" mode
+# Regeneration front term: Gaussian half-chi^2 of mean r/R per FRONT_BIN_H time bin, each bin
+# weighted by its own sampling SE (data + sim). Multiplied by FRONT_WEIGHT (``--front-weight``,
+# 0 = off). Weight 1 counts the front at its sampling uncertainty; it partly re-uses information
+# already in the histogram, so the weight is a modeling choice that up-weights the fan shape.
+FRONT_WEIGHT = 1.0
+FRONT_BIN_H = 10.0
+# Neuron agents (``--neurons``): measured neuron compartment, set in ``main``. None = the
+# progenitor-only model (simulate_births_fast). SIGMA_FIXED is the exclusion radius (µm) when
+# ``--fit-sigma`` is off.
+NEURON_SPEC: Optional[NeuronSpec] = None
+SIGMA_FIXED = 0.0
+# ``--stages n``: number of maturation stages (Erlang maturation age, mean 1/k). Fixed, not fitted.
+N_STAGES = 1
+# ``--niche``: fit alpha_n (niche-filling maturation, Params.alpha_n). ``--alpha-start`` is its start.
+NICHE = False
+ALPHA_START = 1.0
+# ``--gap-weight``: weight on the Poisson half-deviance of the count matured in the post-ablation gap
+# (cells present at the first regen frame; pooled data vs sim per animal). 0 = off.
+GAP_WEIGHT = 0.0
+# ``--sim2d``: simulate with the 2D agent twin (agent2d_fast.simulate_births_2d_fast: x, y, 12 rim
+# bulbs) instead of the 1D radial model. Fixed rule there: neurons maturing in the post-ablation gap
+# are wiped (2026-12-04), so the gap score is not used with it.
+SIM2D = False
+NEURON_BURN_LIFETIMES = 3.0  # burn also covers 3 neuron lifetimes n_target / S0
+NEURON_PARAMS_DIR = Path("outputs/birth_fan_adr/neuron_params")
+NEURON_CONDITIONS = {"homeostasis": ("homeostasis1", "homeostasis2"), "regen": ("regen1", "regen2")}
+FRONT_MIN_COUNT = 5
 
 
 @dataclass
@@ -122,6 +204,7 @@ class DataTarget:
     r_h_parts: Tuple[np.ndarray, ...] = field(default_factory=tuple)
     t_r_parts: Tuple[np.ndarray, ...] = field(default_factory=tuple)
     r_r_parts: Tuple[np.ndarray, ...] = field(default_factory=tuple)
+    n_gap_r: float = 0.0  # pooled count of cells at the first regen frame (matured in the post-ablation gap)
 
 
 @dataclass
@@ -143,6 +226,8 @@ class SimSummary:
     hist_h: np.ndarray
     hist_r: np.ndarray
     n_rep: int = 1
+    neurons: Dict[str, float] = field(default_factory=dict)  # neuron-agent diagnostics (means over replicates)
+    n_gap_r: int = 0  # pooled sim maturations in the post-ablation gap (first regen frame)
 
 
 def _finite_ols(tau: np.ndarray, y: np.ndarray) -> Tuple[float, float]:
@@ -163,6 +248,13 @@ def _as_keys(keys: str | Tuple[str, ...] | list[str]) -> Tuple[str, ...]:
     if isinstance(keys, str):
         return (keys,)
     return tuple(keys)
+
+
+def _unpool_label(label: str) -> Tuple[str, ...]:
+    """Inverse of ``_pool_label``: "homeostasis1+2+4" -> ("homeostasis1", "homeostasis2", "homeostasis4")."""
+    parts = str(label).split("+")
+    prefix = parts[0].rstrip("0123456789")
+    return tuple(parts[0:1] + [prefix + q if q.isdigit() else q for q in parts[1:]])
 
 
 def _pool_label(keys: Tuple[str, ...]) -> str:
@@ -202,6 +294,12 @@ def _animal_births(animal: str) -> Tuple[np.ndarray, np.ndarray, float, np.ndarr
     t = t - frame0
     keep = t > 1e-9
     return t[keep], r[keep], float(R_px) * PIXEL_TO_MICRONS, frames - frame0
+
+
+def first_frame_count(animal: str) -> int:
+    """Cells present at the first imaged frame (after ablation: matured in the unobserved gap)."""
+    df = load_processed_tracks(animal)
+    return int((df["real_time"] == df["real_time"].min()).sum())
 
 
 def observe_on_frames(t: np.ndarray, frames: np.ndarray, t_end: float) -> Tuple[np.ndarray, np.ndarray]:
@@ -295,6 +393,7 @@ def load_targets(
         r_h_parts=tuple(e[1] for e in h_events),
         t_r_parts=tuple(e[0] for e in r_events),
         r_r_parts=tuple(e[1] for e in r_events),
+        n_gap_r=float(sum(first_frame_count(k) for k in regen_keys)),
     )
 
 
@@ -314,12 +413,44 @@ def moment_init(tgt: DataTarget) -> Params:
     return Params(D=D, c=c, c1=c1, k=k, S0=S0, S1=S1, R_disk=R, r_mouth=float(tgt.r_mouth_um))
 
 
+def load_neuron_spec() -> NeuronSpec:
+    """Measured neuron compartment from ``neuron_params.py`` outputs and the homeostasis tracks.
+
+    ``v_N, D_N``: condition-pooled (neuron_params.csv). Loss: condition-pooled ``m_N(r/R)``
+    (losses / exposure summed over the condition's animals). ``n_target``: mean neuron count per
+    imaged frame, averaged over the homeostasis animals. ``seed_rR``: the homeostasis first-frame r/R.
+    """
+    par = pd.read_csv(NEURON_PARAMS_DIR / "neuron_params.csv").set_index("condition")
+    prof = pd.read_csv(NEURON_PARAMS_DIR / "neuron_loss_profile.csv")
+    rates = {}
+    for cond, animals in NEURON_CONDITIONS.items():
+        q = prof[prof.animal.isin(animals)].groupby(["rR_lo", "rR_hi"], as_index=False)[["losses", "exposure_h"]].sum()
+        edges = np.r_[q.rR_lo.to_numpy(float), q.rR_hi.to_numpy(float)[-1]]
+        rates[cond] = (q.losses / q.exposure_h.clip(lower=1.0)).to_numpy(float)
+    counts, seed_rR = [], []
+    for animal in NEURON_CONDITIONS["homeostasis"]:
+        df = load_processed_tracks(animal)
+        counts.append(float(df.groupby("real_time").size().mean()))
+        f0 = df[df.real_time == df.real_time.min()]
+        seed_rR.append(f0.r.to_numpy(float) / infer_disk_radius_px_from_bulbs(animal))
+    return NeuronSpec(
+        v_h=float(par.loc["homeostasis", "v_N"]), D_h=float(par.loc["homeostasis", "D_N"]),
+        v_r=float(par.loc["regen", "v_N"]), D_r=float(par.loc["regen", "D_N"]),
+        m_edges=edges, m_shape_h=rates["homeostasis"], m_r=rates["regen"],
+        n_target=float(np.mean(counts)), seed_rR=np.clip(np.concatenate(seed_rR), 0.0, 1.0),
+    )
+
+
 def burn_hours(p: Params) -> float:
     """Homeostasis burn before scoring: the progenitor pool (and neuron pool) must be settled."""
     a0 = float(getattr(p, "a0", 0.0) or 0.0)
     burn = max(BURN_H, a0 + BURN_K_LIFETIMES / max(float(p.k), 1e-6))
     if float(getattr(p, "beta", 0.0) or 0.0) > 0.0 or float(getattr(p, "gamma", 0.0) or 0.0) > 0.0:
         burn = max(burn, BURN_NEURON_LIFETIMES / max(float(getattr(p, "m_n", 0.02) or 0.02), 1e-6))
+    if NEURON_SPEC is not None:
+        burn = max(burn, NEURON_BURN_LIFETIMES * NEURON_SPEC.n_target / max(float(p.S0), 1e-6))
+    if float(getattr(p, "alpha_n", 0.0) or 0.0) > 0.0 and not SIM2D:  # 2D: neurons frozen at the first frame, no neuron burn
+        burn = max(burn, NEURON_BURN_LIFETIMES * float(p.n_target) / max(float(p.S0), 1e-6))
     return float(burn)
 
 
@@ -351,17 +482,48 @@ def summarize_sim(
     r_h_parts: list[np.ndarray] = []
     t_r_parts: list[np.ndarray] = []
     r_r_parts: list[np.ndarray] = []
+    if NEURON_SPEC is None and float(getattr(p, "sigma", 0.0) or 0.0) > 0.0:
+        raise ValueError("sigma > 0 needs the neuron-agent model (--neurons)")
+    infos: list[dict] = []
+    n_gap = 0
+    sim2d_out = None
+    if SIM2D:
+        fb = float(getattr(p, "alpha_n", 0.0) or 0.0) > 0.0
+        kws = [dict(p=p, seed=seed + 10007 * rep, T1=burn + tgt.end_h[rep % n_h_an],
+                    T_regen=pre + tgt.end_r[rep % n_r_an], dt=dt, curvature=curvature, pre_image_h=pre,
+                    neurons0=_first_frame(tgt.homeo_ids[rep % n_h_an]) if fb else None, T_burn=burn)
+               for rep in range(n_rep_use)]
+        if N_WORKERS > 1:
+            if _POOL is None:  # compile once here so the forked workers inherit it (no concurrent compiles)
+                sim2d_rep({**kws[0], "T1": 4 * dt, "T_regen": 4 * dt, "T_burn": 2 * dt})
+            sim2d_out = list(_pool().map(sim2d_rep, kws, chunksize=max(1, n_rep_use // (4 * N_WORKERS))))
+        else:
+            sim2d_out = [sim2d_rep(kw) for kw in kws]
     for rep in range(n_rep_use):
         ah = rep % n_h_an
         ar = rep % n_r_an
-        ss, reg = simulate_births_fast(
-            p, seed + 10007 * rep, T1=burn + tgt.end_h[ah], T_regen=pre + tgt.end_r[ar],
-            dt=dt, curvature=curvature,
-        )
+        if SIM2D:
+            ss, reg, info = sim2d_out[rep]
+            infos.append(info)
+        elif NEURON_SPEC is None:
+            info = {} if float(getattr(p, "alpha_n", 0.0) or 0.0) > 0.0 else None
+            ss, reg = simulate_births_fast(
+                p, seed + 10007 * rep, T1=burn + tgt.end_h[ah], T_regen=pre + tgt.end_r[ar],
+                dt=dt, curvature=curvature, info=info,
+            )
+            if info is not None:
+                infos.append(info)
+        else:
+            ss, reg, info = simulate_births_neurons(
+                p, NEURON_SPEC, seed + 10007 * rep, T_burn=burn, T1=burn + tgt.end_h[ah],
+                T_regen=pre + tgt.end_r[ar], dt=dt, curvature=curvature,
+            )
+            infos.append(info)
         t_obs, keep = observe_on_frames(ss[0] - burn, tgt.frames_h[ah], tgt.end_h[ah])
         t_h_parts.append(t_obs[keep])
         r_h_parts.append(np.clip(ss[1][keep] / p.R_disk, 0.0, 1.0))
         t_obs, keep = observe_on_frames(reg[0] - pre, tgt.frames_r[ar], tgt.end_r[ar])
+        n_gap += int(np.sum(reg[0] - pre <= 1e-9))
         t_r_parts.append(t_obs[keep])
         r_r_parts.append(np.clip(reg[1][keep] / p.R_disk, 0.0, 1.0))
     t_h0 = np.concatenate(t_h_parts)
@@ -398,12 +560,41 @@ def summarize_sim(
         hist_h=hist_h,
         hist_r=hist_r,
         n_rep=n_rep_use,
+        neurons={k: float(np.mean([d[k] for d in infos])) for k in infos[0]} if infos else {},
+        n_gap_r=int(n_gap),
     )
 
 
 def poisson_nll(h_sim: np.ndarray, h_data: np.ndarray) -> float:
     lam = np.clip(h_sim, 1e-6, None)
     return float(np.sum(lam - h_data * np.log(lam)))
+
+
+def poisson_half_deviance(lam: np.ndarray, n: np.ndarray) -> float:
+    """Poisson NLL minus its saturated value (``lam = n``): 0 at a perfect fit, ~bins/2 at a good one."""
+    lam = np.clip(np.asarray(lam, dtype=float), FULL_NLL_FLOOR, None)
+    n = np.asarray(n, dtype=float)
+    pos = n > 0
+    log_ratio = np.zeros_like(n)
+    log_ratio[pos] = n[pos] * np.log(n[pos] / lam[pos])
+    return float(np.sum(lam - n + log_ratio))
+
+
+def front_half_chi2(
+    t_sim: np.ndarray, r_sim: np.ndarray, t_data: np.ndarray, r_data: np.ndarray, span: float,
+) -> float:
+    """Sum over time bins of 0.5 * (mean r/R sim - data)^2 / (SE_data^2 + SE_sim^2)."""
+    edges = np.arange(0.0, float(span) + FRONT_BIN_H, FRONT_BIN_H)
+    total = 0.0
+    for a, b in zip(edges[:-1], edges[1:]):
+        md = (t_data > a) & (t_data <= b)
+        ms = (t_sim > a) & (t_sim <= b)
+        nd, ns = int(md.sum()), int(ms.sum())
+        if nd < FRONT_MIN_COUNT or ns < FRONT_MIN_COUNT:
+            continue
+        se2 = r_data[md].var(ddof=1) / nd + r_sim[ms].var(ddof=1) / ns
+        total += 0.5 * (r_sim[ms].mean() - r_data[md].mean()) ** 2 / max(se2, 1e-12)
+    return float(total)
 
 
 def loss_from_summary(sim: SimSummary, tgt: DataTarget) -> Dict[str, float]:
@@ -435,9 +626,21 @@ def loss_from_summary(sim: SimSummary, tgt: DataTarget) -> Dict[str, float]:
     int_scale = 0.05
     int_h = 3.0 * _rel(sim.b_h, tgt.b_h, int_scale)
     int_r = 1.5 * _rel(sim.b_r, tgt.b_r, int_scale)
-    nll_scale = max(float(n_h + n_r), 1.0)
+    if NLL_MODE == "full":
+        # Expected counts for the pooled data (sum over animals): sim pooled / replicates per animal.
+        nll_h = poisson_half_deviance(sim.hist_h / scale_h, tgt.hist_h)
+        nll_r = poisson_half_deviance(sim.hist_r / scale_r, tgt.hist_r)
+        hist_term = nll_h + nll_r
+    else:
+        hist_term = 0.35 * ((nll_h + nll_r) / max(float(n_h + n_r), 1.0))
+    front_r = front_half_chi2(sim.t_r, sim.r_r, tgt.t_r, tgt.r_r, tgt.span_r) if FRONT_WEIGHT > 0.0 else 0.0
+    gap_r = 0.0
+    if GAP_WEIGHT > 0.0:
+        gap_r = poisson_half_deviance(np.array([sim.n_gap_r / scale_r]), np.array([tgt.n_gap_r]))
     total = (
-        0.35 * ((nll_h + nll_r) / nll_scale)
+        hist_term
+        + FRONT_WEIGHT * front_r
+        + GAP_WEIGHT * gap_r
         + 1.5 * (cnt_h + cnt_r)
         + 2.0 * (v_h + v_r)
         + 1.0 * (dv_h + dv_r)
@@ -455,6 +658,8 @@ def loss_from_summary(sim: SimSummary, tgt: DataTarget) -> Dict[str, float]:
         "dvar_r": dv_r,
         "int_h": int_h,
         "int_r": int_r,
+        "front_r": front_r,
+        "gap_r": gap_r,
     }
 
 
@@ -469,6 +674,9 @@ def unpack_x(
     tie_s1: bool = False,
     density_speed: bool = False,
     source_count: bool = False,
+    fsurv: bool = False,
+    split_a0: bool = False,
+    fit_sigma: bool = False,
 ) -> Params:
     vals = np.exp(np.asarray(x, dtype=float))
     i = 0
@@ -487,6 +695,9 @@ def unpack_x(
     a0 = 0.0
     if delay_k:
         a0 = float(np.clip(vals[i], 1.0, 250.0)); i += 1
+    a0_1 = -1.0
+    if split_a0:
+        a0_1 = float(np.clip(vals[i], 0.1, 250.0)); i += 1
     k_ratio = 1.0
     if split_k:
         k_ratio = float(vals[i]); i += 1
@@ -496,6 +707,15 @@ def unpack_x(
     gamma = 0.0
     if source_count:
         gamma = float(np.clip(vals[i], 1.0, 1.0e8)); i += 1
+    f_surv = 1.0
+    if fsurv:
+        f_surv = float(np.clip(vals[i], 0.01, 1.0)); i += 1
+    sigma = SIGMA_FIXED
+    if fit_sigma:
+        sigma = float(np.clip(vals[i], 1.0, 80.0)); i += 1
+    alpha_n = 0.0
+    if NICHE:
+        alpha_n = float(np.clip(vals[i], 1e-3, 1e3)); i += 1
     k = float(np.clip(k, 0.003, 0.12))
     c = float(np.clip(c, 0.2, 20.0))
     c1 = float(np.clip(c1, 0.5, 40.0))
@@ -513,24 +733,31 @@ def unpack_x(
         k1 = float(k * k_ratio)
     return Params(
         D=D, c=c, c1=c1, k=k, k1=k1, S0=S0, S1=S1,
-        R_disk=float(R_um), r_mouth=float(r_mouth), a0=a0, beta=beta, gamma=gamma,
+        R_disk=float(R_um), r_mouth=float(r_mouth), a0=a0, a0_1=a0_1, beta=beta, gamma=gamma, f_surv=f_surv,
+        sigma=sigma, n_stages=N_STAGES, alpha_n=alpha_n,
+        **({"n_target": float(N_TARGET)} if N_TARGET is not None else {}),
     )
 
 
-def _logspace_simplex(x0: np.ndarray, step: float = 0.25) -> np.ndarray:
+def _logspace_simplex(x0: np.ndarray, step: float = 0.25, bounds=None) -> np.ndarray:
     """Nelder–Mead simplex with a fixed log-step. Needed because log(c)=0 when c=1,
-    so scipy's default (scale by 5%) never moves c."""
+    so scipy's default (scale by 5%) never moves c. A coordinate whose +step would cross its
+    upper bound steps down instead (e.g. f_surv started at its parent value 1)."""
     x0 = np.asarray(x0, dtype=float)
     n = int(x0.size)
     simp = np.tile(x0, (n + 1, 1))
     for i in range(n):
-        simp[i + 1, i] = x0[i] + float(step)
+        d = float(step)
+        if bounds is not None and x0[i] + d > bounds[i][1]:
+            d = -d
+        simp[i + 1, i] = x0[i] + d
     return simp
 
 
 def pack_p(
     p: Params, *, delay_k: bool = False, split_k: bool = False, tie_c1: bool = False,
-    tie_s1: bool = False, density_speed: bool = False, source_count: bool = False,
+    tie_s1: bool = False, density_speed: bool = False, source_count: bool = False, fsurv: bool = False,
+    split_a0: bool = False, fit_sigma: bool = False,
 ) -> np.ndarray:
     vals = [p.c] if tie_c1 else [p.c, p.c1]
     vals.extend([p.k, p.D, p.S0])
@@ -539,9 +766,12 @@ def pack_p(
     if delay_k:
         a0 = max(float(getattr(p, "a0", 0.0) or 1.0), 1.0)
         vals.append(a0)
+        if split_a0:
+            a0_1 = float(getattr(p, "a0_1", -1.0))
+            vals.append(a0_1 if a0_1 >= 0.1 else a0)  # start at the nested a0_1 = a0 model
     if split_k:
         k1 = float(getattr(p, "k1", 0.0) or 0.0)
-        ratio = k1 / float(p.k) if k1 > float(p.k) else 1.0  # start at the nested k1 = k model
+        ratio = k1 / float(p.k) if k1 > 0.0 else 1.0  # start at the nested k1 = k model
         vals.append(ratio)
     if density_speed:
         beta = float(getattr(p, "beta", 0.0) or 0.0)
@@ -549,6 +779,14 @@ def pack_p(
     if source_count:
         gamma = float(getattr(p, "gamma", 0.0) or 0.0)
         vals.append(gamma if gamma > 0.0 else 1.0)
+    if fsurv:
+        vals.append(float(getattr(p, "f_surv", 1.0)))  # 1 = the parent model without loss
+    if fit_sigma:
+        sigma = float(getattr(p, "sigma", 0.0) or 0.0)
+        vals.append(sigma if sigma >= 1.0 else 20.0)
+    if NICHE:
+        alpha_n = float(getattr(p, "alpha_n", 0.0) or 0.0)
+        vals.append(alpha_n if alpha_n > 0.0 else ALPHA_START)
     return np.log(np.array(vals, dtype=float))
 
 
@@ -574,10 +812,14 @@ def evaluate(
     tie_s1: bool = False,
     density_speed: bool = False,
     source_count: bool = False,
+    fsurv: bool = False,
+    split_a0: bool = False,
+    fit_sigma: bool = False,
 ) -> Tuple[float, SimSummary, Dict[str, float]]:
     p = unpack_x(
         x, tgt.R_um, tgt.r_mouth_um, delay_k=delay_k, split_k=split_k, tie_c1=tie_c1,
-        tie_s1=tie_s1, density_speed=density_speed, source_count=source_count,
+        tie_s1=tie_s1, density_speed=density_speed, source_count=source_count, fsurv=fsurv,
+        split_a0=split_a0, fit_sigma=fit_sigma,
     )
     sim = summarize_sim(
         p, tgt, seed=seed, dt=dt, curvature=curvature, n_rep=n_rep, pre_image_h=pre_image_h,
@@ -629,9 +871,14 @@ def fit(
     tie_s1: bool = False,
     density_speed: bool = False,
     source_count: bool = False,
+    fsurv: bool = False,
+    split_a0: bool = False,
+    fit_sigma: bool = False,
 ) -> Tuple[Params, Dict]:
     if p0 is None:
         p0 = moment_init(tgt)
+    p0.sigma = SIGMA_FIXED
+    p0.n_stages = N_STAGES
     if delay_k and float(getattr(p0, "a0", 0.0) or 0.0) < 1.0:
         p0 = seed_a0(p0)
     if tie_c1:
@@ -652,7 +899,8 @@ def fit(
             p0.gamma = area / 180.0
     x0 = pack_p(
         p0, delay_k=delay_k, split_k=split_k, tie_c1=tie_c1, tie_s1=tie_s1,
-        density_speed=density_speed, source_count=source_count,
+        density_speed=density_speed, source_count=source_count, fsurv=fsurv, split_a0=split_a0,
+        fit_sigma=fit_sigma,
     )
     restart_steps = (0.25, 0.12, 0.25, 0.06)
     n_rep_fit = 32 if n_rep is None else int(n_rep)
@@ -668,13 +916,21 @@ def fit(
         bounds.append((np.log(0.8), np.log(18.0)))
     if delay_k:
         bounds.append((np.log(1.0), np.log(250.0)))
+        if split_a0:
+            bounds.append((np.log(0.1), np.log(250.0)))  # a0_1, regen delay
     if split_k:
-        bounds.append((0.0, np.log(8.0)))  # log(k1/k), so k1 is between k and 8k
+        bounds.append((0.0, np.log(8.0)))  # log(k1/k): k <= k1 <= 8k (k1 < k judged unphysical, 2026-10-22)
     if density_speed:
         bounds.append((np.log(0.5), np.log(400.0)))  # beta, µm
     if source_count:
         area = float(np.pi * max(tgt.R_um ** 2 - tgt.r_mouth_um ** 2, 1.0))
         bounds.append((np.log(area / 5000.0), np.log(area / 5.0)))  # gamma, µm²
+    if fsurv:
+        bounds.append((np.log(0.01), 0.0))  # f_surv in [0.01, 1]
+    if fit_sigma:
+        bounds.append((0.0, np.log(80.0)))  # sigma in [1, 80] µm
+    if NICHE:
+        bounds.append((np.log(1e-3), np.log(1e3)))  # alpha_n
     history = []
     mode = "curv" if curvature else "flat"
     if delay_k:
@@ -689,16 +945,28 @@ def fit(
         mode = mode + ",rho"
     if source_count:
         mode = mode + ",S(rho)"
+    if fsurv:
+        mode = mode + ",fsurv"
+    if split_a0:
+        mode = mode + ",a0_1"
+    if NEURON_SPEC is not None:
+        mode = mode + (",neurons,sigma" if fit_sigma else f",neurons(sigma={SIGMA_FIXED:g})")
+    if NICHE:
+        mode = mode + ",niche"
+    if GAP_WEIGHT > 0.0:
+        mode = mode + f",gap(w={GAP_WEIGHT:g})"
 
     def obj(x: np.ndarray) -> float:
         loss, sim, parts = evaluate(
             x, tgt, seed, dt, curvature=curvature, n_rep=n_rep_fit, delay_k=delay_k,
             pre_image_h=pre_image_h, split_k=split_k, tie_c1=tie_c1, tie_s1=tie_s1,
-            density_speed=density_speed, source_count=source_count,
+            density_speed=density_speed, source_count=source_count, fsurv=fsurv, split_a0=split_a0,
+            fit_sigma=fit_sigma,
         )
         p = unpack_x(
             x, tgt.R_um, tgt.r_mouth_um, delay_k=delay_k, split_k=split_k, tie_c1=tie_c1,
-            tie_s1=tie_s1, density_speed=density_speed, source_count=source_count,
+            tie_s1=tie_s1, density_speed=density_speed, source_count=source_count, fsurv=fsurv,
+            split_a0=split_a0, fit_sigma=fit_sigma,
         )
         history.append(
             {
@@ -717,22 +985,26 @@ def fit(
         )
         n = len(history)
         if n == 1 or n % 5 == 0:
-            a0_txt = f" a0={p.a0:.3g}" if delay_k else ""
-            k1_txt = f" k1={p.k1:.3g}" if split_k else ""
+            a0_txt = f" a_0={p.a0:.3g}" if delay_k else ""
+            a0_txt += f" a_0,1={p.a0_1:.3g}" if split_a0 else ""
+            k1_txt = f" c_diff,1={p.k1:.3g}" if split_k else ""
             beta_txt = f" beta={p.beta:.3g}" if density_speed else ""
             gamma_txt = f" gamma={p.gamma:.3g}" if source_count else ""
+            gamma_txt += f" f_surv={p.f_surv:.3g}" if fsurv else ""
+            gamma_txt += f" sigma={p.sigma:.3g}" if fit_sigma else ""
+            gamma_txt += f" alpha_N={p.alpha_n:.3g}" if NICHE else ""
             print(
-                f"  [{mode}] eval {n:3d}  loss={loss:.4g}  c={p.c:.3g} c1={p.c1:.3g} "
-                f"k={p.k:.3g}{k1_txt}{a0_txt}{beta_txt}{gamma_txt} D={p.D:.3g} S0={p.S0:.3g} S1={p.S1:.3g}  "
+                f"  [{mode}] eval {n:3d}  loss={loss:.4g}  v_P={p.c:.3g} v_P,1={p.c1:.3g} "
+                f"c_diff={p.k:.3g}{k1_txt}{a0_txt}{beta_txt}{gamma_txt} D_P={p.D:.3g} S0={p.S0:.3g} S1={p.S1:.3g}  "
                 f"n=({sim.n_h},{sim.n_r}) v=({sim.v_h:.4g},{sim.v_r:.4g}) "
-                f"mu=({sim.mu_h:.3f},{sim.mu_r:.3f}) b=({sim.b_h:.3f},{sim.b_r:.3f})",
+                f"mu=({sim.mu_h:.3f},{sim.mu_r:.3f}) b=({sim.b_h:.3f},{sim.b_r:.3f}) gap={sim.n_gap_r / sim.n_rep:.2f}",
                 flush=True,
             )
         return loss
 
     print(
         f"Init ({mode}):",
-        {k: getattr(p0, k) for k in ("c", "c1", "k", "k1", "a0", "beta", "gamma", "D", "S0", "S1", "R_disk", "r_mouth")},
+        {k: getattr(p0, k) for k in ("c", "c1", "k", "k1", "a0", "a0_1", "beta", "gamma", "D", "S0", "S1", "f_surv", "sigma", "n_stages", "alpha_n", "R_disk", "r_mouth")},
     )
     f_best = obj(x0)
     x_best = np.asarray(x0, dtype=float)
@@ -753,7 +1025,7 @@ def fit(
                 "xatol": 1e-3,
                 "fatol": 1e-4,
                 "disp": True,
-                "initial_simplex": _logspace_simplex(x_best, step=step),
+                "initial_simplex": _logspace_simplex(x_best, step=step, bounds=bounds),
             },
         )
         gain = f_best - float(res.fun)
@@ -765,18 +1037,20 @@ def fit(
     res.x = x_best
     p_best = unpack_x(
         res.x, tgt.R_um, tgt.r_mouth_um, delay_k=delay_k, split_k=split_k, tie_c1=tie_c1,
-        tie_s1=tie_s1, density_speed=density_speed, source_count=source_count,
+        tie_s1=tie_s1, density_speed=density_speed, source_count=source_count, fsurv=fsurv,
+        split_a0=split_a0, fit_sigma=fit_sigma,
     )
     loss_best, sim_best, parts_best = evaluate(
         res.x, tgt, seed, dt, curvature=curvature, n_rep=n_rep_fit, delay_k=delay_k,
         pre_image_h=pre_image_h, split_k=split_k, tie_c1=tie_c1, tie_s1=tie_s1,
-        density_speed=density_speed, source_count=source_count,
+        density_speed=density_speed, source_count=source_count, fsurv=fsurv, split_a0=split_a0,
+        fit_sigma=fit_sigma,
     )
     heldout = heldout_losses(
         p_best, tgt, dt=dt, curvature=curvature, n_rep=n_rep_fit, pre_image_h=pre_image_h,
         tie_c1=tie_c1,
     )
-    keys = ("c", "c1", "k", "k1", "a0", "beta", "gamma", "D", "S0", "S1", "R_disk", "r_mouth")
+    keys = ("c", "c1", "k", "k1", "a0", "a0_1", "beta", "gamma", "D", "S0", "S1", "f_surv", "sigma", "n_stages", "alpha_n", "R_disk", "r_mouth")
     meta = {
         "success": bool(res.success),
         "message": str(res.message),
@@ -796,7 +1070,18 @@ def fit(
         "tie_s1": bool(tie_s1),
         "density_speed": bool(density_speed),
         "source_count": bool(source_count),
+        "fsurv": bool(fsurv),
+        "split_a0": bool(split_a0),
+        "neurons": NEURON_SPEC is not None,
+        "fit_sigma": bool(fit_sigma),
+        "n_stages": int(N_STAGES),
+        "niche": bool(NICHE),
+        "gap_weight": float(GAP_WEIGHT),
+        "sim2d": bool(SIM2D),
         "pre_image_h": float(pre_image_h),
+        "nll_mode": NLL_MODE,
+        "front_weight": FRONT_WEIGHT,
+        "nll_mode": NLL_MODE,
         "mouth_edge": float(tgt.r_mouth_um) > 0.5,
         "parts": parts_best,
         "init": {k: float(getattr(p0, k)) for k in keys},
@@ -817,6 +1102,7 @@ def fit(
             "R_um": tgt.R_um,
             "r_mouth_um": tgt.r_mouth_um,
             "n_rep": tgt.n_rep,
+            "n_gap_r": tgt.n_gap_r,
         },
         "sim": {
             "n_h": sim_best.n_h,
@@ -830,6 +1116,8 @@ def fit(
             "mu_h": sim_best.mu_h,
             "mu_r": sim_best.mu_r,
             "n_rep": sim_best.n_rep,
+            "neurons": sim_best.neurons,
+            "n_gap_r_per_rep": sim_best.n_gap_r / max(float(sim_best.n_rep), 1.0),
         },
     }
     return p_best, {"meta": meta, "history": history, "sim": sim_best}
@@ -1018,19 +1306,25 @@ def plot_fit_comparison(
     ax_var_h.set_ylabel(r"var$(r/R)$")
     ax_var_r.set_ylabel(r"var$(r/R)$")
 
-    mode = r"curvature Itô ADR ($c-D/r$)" if curvature else "flat ADR"
+    mode = r"curvature Itô ADR ($v_P-D_P/r$)" if curvature else "flat ADR"
     a0 = float(getattr(p, "a0", 0.0) or 0.0)
     a0_txt = rf", $a_0={a0:.3g}$ h" if a0 > 0.5 else ""
     k1 = float(getattr(p, "k1", 0.0) or 0.0)
-    k1_txt = rf", $k_1={k1:.3g}$" if k1 > float(p.k) + 1e-8 else ""
+    k1_txt = rf", $c_{{{{\rm diff}},1}}={k1:.3g}$" if abs(k1 - float(p.k)) > 1e-8 and k1 > 0.0 else ""
+    n_st = int(getattr(p, "n_stages", 1) or 1)
+    if n_st > 1:
+        a0_txt += rf", $n_{{\rm st}}={n_st}$"
     beta = float(getattr(p, "beta", 0.0) or 0.0)
     beta_txt = rf", $\beta={beta:.3g}$ µm" if beta > 0.0 else ""
     gamma = float(getattr(p, "gamma", 0.0) or 0.0)
     gamma_txt = rf", $\gamma={gamma:.3g}$" if gamma > 0.0 else ""
     wall_txt = rf", $r_{{\rm mouth}}={float(p.r_mouth):.0f}$ µm"
+    f_surv = float(getattr(p, "f_surv", 1.0))
+    if f_surv < 0.999:
+        wall_txt += rf", $f_{{\rm surv}}={f_surv:.2f}$"
     fig.suptitle(
-        rf"{mode} fit: $c={p.c:.3g}$, $c_1={p.c1:.3g}$ µm/h, $k={p.k:.3g}${k1_txt} h$^{{-1}}${a0_txt}{beta_txt}{gamma_txt}, "
-        rf"$D={p.D:.3g}$ µm$^2$/h, $S_0={p.S0:.3g}$, $S_1={p.S1:.3g}$ h$^{{-1}}$, "
+        rf"{mode} fit: $v_P={p.c:.3g}$, $v_{{P,1}}={p.c1:.3g}$ µm/h, $c_{{\rm diff}}={p.k:.3g}${k1_txt} h$^{{-1}}${a0_txt}{beta_txt}{gamma_txt}, "
+        rf"$D_P={p.D:.3g}$ µm$^2$/h, $S_0={p.S0:.3g}$, $S_1={p.S1:.3g}$ h$^{{-1}}$, "
         rf"$R={p.R_disk:.0f}$ µm{wall_txt}",
         y=0.995,
         fontsize=11,
@@ -1053,12 +1347,28 @@ def fit_run_dir(
     tie_s1: bool = False,
     density_speed: bool = False,
     source_count: bool = False,
+    fsurv: bool = False,
+    split_a0: bool = False,
+    neurons: bool = False,
+    fit_sigma: bool = False,
+    n_stages: int = 1,
+    niche: bool = False,
+    gap: bool = False,
+    sim2d: bool = False,
 ) -> Path:
     """``outputs/birth_fan_adr/fit_v2/{pooled|pair}_{curv|flat}_{immediate|delayk}[_k1][_tiec][_ties][_density][_source]``."""
     name = f"{'pooled' if pool else 'pair'}_{'curv' if curvature else 'flat'}_{'delayk' if delay_k else 'immediate'}"
-    for flag, tag in ((split_k, "k1"), (tie_c1, "tiec"), (tie_s1, "ties"), (density_speed, "density"), (source_count, "source")):
+    for flag, tag in ((split_k, "k1"), (tie_c1, "tiec"), (tie_s1, "ties"), (density_speed, "density"), (source_count, "source"), (fsurv, "fsurv"), (split_a0, "a01"), (neurons, "nrn"), (fit_sigma, "sig")):
         if flag:
             name += "_" + tag
+    if n_stages > 1:
+        name += f"_n{n_stages}"
+    if niche:
+        name += "_niche"
+    if gap:
+        name += "_gap"
+    if sim2d:
+        name += "_2d"
     return FIT_ROOT / name
 
 
@@ -1080,24 +1390,46 @@ def params_from_csv(path: Path, R_um: float, r_mouth: float) -> Params:
         R_disk=float(R_um),
         r_mouth=float(r_mouth),
         a0=a0,
+        a0_1=float(row["a0_1"]) if "a0_1" in row.index and pd.notna(row["a0_1"]) else -1.0,
         beta=float(row["beta"]) if "beta" in row.index and pd.notna(row["beta"]) else 0.0,
         gamma=float(row["gamma"]) if "gamma" in row.index and pd.notna(row["gamma"]) else 0.0,
+        f_surv=float(row["f_surv"]) if "f_surv" in row.index and pd.notna(row["f_surv"]) else 1.0,
+        sigma=float(row["sigma"]) if "sigma" in row.index and pd.notna(row["sigma"]) else 0.0,
+        n_stages=int(row["n_stages"]) if "n_stages" in row.index and pd.notna(row["n_stages"]) else 1,
+        alpha_n=float(row["alpha_n"]) if "alpha_n" in row.index and pd.notna(row["alpha_n"]) else 0.0,
+        **({"n_target": float(row["n_target"])} if "n_target" in row.index and pd.notna(row["n_target"]) else {}),
+    )
+
+
+def plot_birth_disk(tgt: DataTarget, sim: SimSummary, run_dir: Path, *, curvature: bool, seed: int = 0) -> Path:
+    """2×2 unit-disk birth scatter (data vs this sim) as ``<run_dir>/birth_disk_2d_data_vs_sim.pdf``."""
+    from birth_disk_2d_fit_runs import OUT_NAME, fit_label, plot_birth_disk_from_sim
+
+    return plot_birth_disk_from_sim(
+        tgt, sim, run_dir / OUT_NAME, curvature=curvature,
+        label=fit_label(run_dir), seed=seed,
     )
 
 
 def replot_saved_fits(*, only: Optional[Path] = None, seed: int = 0, dt: float = 0.08) -> None:
-    """Redraw fit_data_vs_sim.pdf from saved params. Does not overwrite csv/json."""
+    """Redraw fit_data_vs_sim.pdf and the birth disk from saved params. Does not overwrite csv/json."""
     dirs = [only] if only is not None else sorted(p for p in FIT_ROOT.iterdir() if p.is_dir())
     for run_dir in dirs:
         csv = run_dir / "fit_best_params.csv"
         if not csv.exists():
             continue
         name = run_dir.name
-        pool = name.startswith("pooled")
-        curvature = "curv" in name.split("_")
         row = pd.read_csv(csv).iloc[0]
+        # pooled: by folder name, or by the saved animal label (ORCD start folders are named a<start>)
+        pool = name.startswith("pooled") or ("+" in str(row.get("homeo", "")))
+        curvature = "curv" in name.split("_") or bool(row.get("curvature", False))
+        global SIM2D
+        SIM2D = bool(row["sim2d"]) if "sim2d" in row.index and pd.notna(row["sim2d"]) else False
+        agent2d_fast.NEURON_DIR = (Path(str(row["neuron_params_dir"])) if "neuron_params_dir" in row.index
+                                   and pd.notna(row["neuron_params_dir"]) else _DEFAULT_NEURON_DIR)
         if pool:
-            tgt = load_targets(("homeostasis1", "homeostasis2"), ("regen1", "regen2"))
+            homeo_pool = _unpool_label(row["homeo"]) if "homeo" in row.index and pd.notna(row["homeo"]) else ("homeostasis1", "homeostasis2")
+            tgt = load_targets(homeo_pool, ("regen1", "regen2"))
         else:
             homeo = str(row["homeo"]) if "homeo" in row.index else "homeostasis1"
             regen = str(row["regen"]) if "regen" in row.index else "regen1"
@@ -1113,6 +1445,7 @@ def replot_saved_fits(*, only: Optional[Path] = None, seed: int = 0, dt: float =
         out_pdf = run_dir / "fit_data_vs_sim.pdf"
         plot_fit_comparison(tgt, sim, p, out_pdf, curvature=curvature)
         print(f"  wrote {out_pdf}")
+        print(f"  wrote {plot_birth_disk(tgt, sim, run_dir, curvature=curvature, seed=seed)}")
 
 
 def main() -> None:
@@ -1175,7 +1508,7 @@ def main() -> None:
     ap.add_argument(
         "--split-k",
         action="store_true",
-        help="Fit a regen maturation hazard k1 >= k. Homeostasis keeps k.",
+        help="Fit a regen maturation hazard k1 in [k, 8k]. Homeostasis keeps k.",
     )
     ap.add_argument(
         "--tie-c1",
@@ -1198,12 +1531,125 @@ def main() -> None:
         help="Fit one bare source S and gamma: S/(1+gamma*rho) with rho = N/area on occupied rings. No separate S1. Speed is not density-dependent.",
     )
     ap.add_argument(
+        "--nll",
+        choices=("per-event", "full"),
+        default="full",
+        help="Histogram likelihood: full (un-normalized Poisson, default since 2026-10-22) or per-event (0.35*NLL/N, old).",
+    )
+    ap.add_argument(
+        "--fsurv",
+        action="store_true",
+        help="Fit f_surv: fraction of hidden progenitors that survive ablation (each kept independently). Starts at the warm-start value (1 = parent model).",
+    )
+    ap.add_argument(
+        "--front-weight",
+        type=float,
+        default=1.0,
+        help="Weight on the regen front term (mean r/R per 10 h bin, SE-weighted half-chi^2). Default 1; 0 = off.",
+    )
+    ap.add_argument(
         "--a0-init",
         type=float,
         default=0.0,
         help="Starting a0 (h) for --delay-k; overrides the warm-start value. 0 keeps the default.",
     )
+    ap.add_argument(
+        "--split-a0",
+        action="store_true",
+        help="With --delay-k: fit a separate post-ablation maturation delay a0_1 in [0.1, 250] h (all progenitors after ablation). Starts at a0.",
+    )
+    ap.add_argument(
+        "--neurons",
+        action="store_true",
+        help="Neuron agents: matured progenitors become neurons that move and are lost with measured parameters (neuron_params.py), with mean-field exclusion of radius --sigma.",
+    )
+    ap.add_argument(
+        "--sigma",
+        type=float,
+        default=0.0,
+        help="With --neurons: exclusion radius (µm). Fixed, or the start value with --fit-sigma. 0 = no exclusion. Overrides the warm-start CSV.",
+    )
+    ap.add_argument(
+        "--fit-sigma",
+        action="store_true",
+        help="With --neurons: fit sigma in [1, 80] µm (starts at --sigma, or 20 if 0).",
+    )
+    ap.add_argument(
+        "--stages",
+        type=int,
+        default=1,
+        help="Maturation stages n (fixed): each at hazard n*k, so the maturation age is Erlang with mean 1/k and CV 1/sqrt(n). 1 = the old model. Overrides the warm-start CSV.",
+    )
+    ap.add_argument(
+        "--niche",
+        action="store_true",
+        help="Fit alpha_n: niche-filling maturation c_diff(1+alpha_n)/(1+alpha_n N/n_target), N = total neuron count (ablation sets N=0). With --sim2d the feedback is local: N/n_target -> rho_N(x)/rho_target, neurons within 200 um of the progenitor; neurons start as the animal's observed first frame (frozen during the burn), then measured movement and loss m_N(r/R) (agent2d_fast).",
+    )
+    ap.add_argument(
+        "--alpha-start",
+        type=float,
+        default=1.0,
+        help="With --niche: starting alpha_n when the warm-start CSV has none (or 0).",
+    )
+    ap.add_argument(
+        "--gap-weight",
+        type=float,
+        default=0.0,
+        help="Weight on the Poisson half-deviance of the count matured in the post-ablation gap (first regen frame). Default 0 = off.",
+    )
+    ap.add_argument(
+        "--homeo-pool",
+        nargs="+",
+        default=["homeostasis1", "homeostasis2"],
+        help="Homeostasis animals pooled with --pool (homeostasis3/4 added 2026-12-06).",
+    )
+    ap.add_argument(
+        "--neuron-params-dir",
+        default="outputs/birth_fan_adr/neuron_params",
+        help="neuron_params.py output used by the 2D neuron feedback (v_N, D_N, m_N(r/R)); "
+             "outputs/birth_fan_adr/neuron_params_h1234 pools homeostasis1-4.",
+    )
+    ap.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="With --sim2d: run the replicates of each evaluation in this many processes (results unchanged).",
+    )
+    ap.add_argument(
+        "--sim2d",
+        action="store_true",
+        help="Simulate with the 2D agent twin (agent2d_fast; 12 rim bulbs, x-y motion). Neurons maturing in the post-ablation gap are wiped (fixed rule). Immediate/delayed, --split-k, --tie-s1, --tie-c1, --split-a0, --niche (local neuron density) only.",
+    )
     args = ap.parse_args()
+    global NLL_MODE, FRONT_WEIGHT, NEURON_SPEC, SIGMA_FIXED, N_STAGES, NICHE, ALPHA_START, GAP_WEIGHT, SIM2D, N_WORKERS, N_TARGET
+    NLL_MODE = str(args.nll)
+    FRONT_WEIGHT = float(args.front_weight)
+    if (args.sigma > 0.0 or args.fit_sigma) and not args.neurons:
+        ap.error("--sigma and --fit-sigma need --neurons")
+    if args.neurons:
+        NEURON_SPEC = load_neuron_spec()
+        SIGMA_FIXED = float(args.sigma)
+    fit_sigma = bool(args.fit_sigma)
+    if args.split_a0 and not args.delay_k:
+        ap.error("--split-a0 needs --delay-k")
+    if args.stages < 1:
+        ap.error("--stages must be >= 1")
+    if args.stages > 1 and args.neurons:
+        ap.error("--stages > 1 is not implemented for --neurons")
+    N_STAGES = int(args.stages)
+    NICHE = bool(args.niche)
+    ALPHA_START = float(args.alpha_start)
+    GAP_WEIGHT = float(args.gap_weight)
+    if NICHE and args.neurons:
+        ap.error("--niche is not implemented for --neurons")
+    SIM2D = bool(args.sim2d)
+    N_WORKERS = max(1, int(args.workers))
+    if SIM2D:
+        bad = [n for n, on in (("--flat", args.flat), ("--neurons", args.neurons),
+                               ("--gap-weight", GAP_WEIGHT > 0.0), ("--fsurv", args.fsurv), ("--stages>1", N_STAGES > 1),
+                               ("--density-speed", args.density_speed), ("--source-count", args.source_count)) if on]
+        if bad:
+            ap.error(f"--sim2d does not support {', '.join(bad)}")
     if args.replot:
         only = Path(args.out_dir) if args.out_dir else None
         replot_saved_fits(only=only, seed=args.seed, dt=args.dt)
@@ -1215,12 +1661,18 @@ def main() -> None:
     tie_s1 = bool(args.tie_s1)
     density_speed = bool(args.density_speed)
     source_count = bool(args.source_count)
+    fsurv = bool(args.fsurv)
+    split_a0 = bool(args.split_a0)
     pre_image_h = float(args.pre_image)
 
+    agent2d_fast.NEURON_DIR = Path(args.neuron_params_dir)
     if args.pool:
-        tgt = load_targets(("homeostasis1", "homeostasis2"), ("regen1", "regen2"))
+        tgt = load_targets(tuple(args.homeo_pool), ("regen1", "regen2"))
     else:
         tgt = load_targets(args.homeo, args.regen)
+    if SIM2D and NICHE:
+        N_TARGET = mean_neuron_count(tgt.homeo_ids)
+        print(f"N_target (mean neurons per frame, {tgt.homeo_key}) = {N_TARGET:.1f}")
 
     run_dir = Path(args.out_dir) if args.out_dir else fit_run_dir(
         pool=bool(args.pool),
@@ -1230,7 +1682,9 @@ def main() -> None:
         tie_c1=tie_c1,
         tie_s1=tie_s1,
         density_speed=density_speed,
-        source_count=source_count,
+        source_count=source_count, fsurv=fsurv, split_a0=split_a0,
+        neurons=bool(args.neurons), fit_sigma=fit_sigma, n_stages=N_STAGES,
+        niche=NICHE, gap=GAP_WEIGHT > 0.0, sim2d=SIM2D,
     )
     run_dir.mkdir(parents=True, exist_ok=True)
     out_pdf = run_dir / "fit_data_vs_sim.pdf"
@@ -1238,15 +1692,23 @@ def main() -> None:
     out_hist = run_dir / "fit_history.csv"
     out_meta = run_dir / "fit_meta.json"
 
+    nrn_txt = f"  [neurons, sigma={args.sigma:g}{' (fit)' if fit_sigma else ''}]" if args.neurons else ""
     print(
         f"Data {tgt.homeo_key} vs {tgt.regen_key}"
         f"{'  [curvature]' if curvature else '  [flat]'}"
         f"{'  [delay-k]' if delay_k else ''}"
         f"{'  [k1>=k]' if split_k else ''}"
-        f"{'  [c1=c]' if tie_c1 else ''}"
+        f"{'  [v_P,1=v_P]' if tie_c1 else ''}"
         f"{'  [S1=S0]' if tie_s1 else ''}"
         f"{'  [rho]' if density_speed else ''}"
         f"{'  [S(rho)]' if source_count else ''}"
+        f"{'  [f_surv]' if fsurv else ''}"
+        f"{'  [a0_1]' if split_a0 else ''}"
+        f"{nrn_txt}"
+        f"{f'  [n_stages={N_STAGES}]' if N_STAGES > 1 else ''}"
+        f"{'  [niche]' if NICHE else ''}"
+        f"{'  [2D agents, gap wipe]' if SIM2D else ''}"
+        f"{f'  [gap w={GAP_WEIGHT:g}, data {tgt.n_gap_r:g}]' if GAP_WEIGHT > 0.0 else ''}"
         f"  [mouth]: "
         f"n̄=({tgt.n_h:.1f},{tgt.n_r:.1f}) pooled=({tgt.t_h.size},{tgt.t_r.size}) "
         f"span=({tgt.span_h:.1f},{tgt.span_r:.1f}) h  "
@@ -1264,6 +1726,9 @@ def main() -> None:
         p0.r_mouth = tgt.r_mouth_um
         p0.R_disk = tgt.R_um
         print(f"Warm-start from {init_path}")
+    if p0 is not None:
+        p0.sigma = SIGMA_FIXED
+        p0.n_stages = N_STAGES
     else:
         print("Fit starts from moment_init.")
     if delay_k and float(args.a0_init) > 0.0:
@@ -1273,9 +1738,15 @@ def main() -> None:
 
     n_rep_fit = max(int(args.n_rep_fit), 1)
     n_rep_plot = max(int(tgt.n_rep), 1)
-    param_keys = ("c", "c1", "k", "k1", "a0", "beta", "gamma", "D", "S0", "S1", "R_disk", "r_mouth")
+    param_keys = ("c", "c1", "k", "k1", "a0", "a0_1", "beta", "gamma", "D", "S0", "S1", "f_surv", "sigma", "n_stages", "alpha_n", "R_disk", "r_mouth")
+    if p0 is not None and N_TARGET is not None:
+        p0.n_target = float(N_TARGET)  # warm-start CSVs may lack it or carry another animal set's
     if args.eval_only:
         p = p0 if p0 is not None else moment_init(tgt)
+        p.sigma = SIGMA_FIXED
+        p.n_stages = N_STAGES
+        if N_TARGET is not None:
+            p.n_target = float(N_TARGET)
         if delay_k and float(getattr(p, "a0", 0.0) or 0.0) < 1.0:
             p = seed_a0(p)
         if tie_c1:
@@ -1306,6 +1777,8 @@ def main() -> None:
             "tie_s1": bool(tie_s1),
             "density_speed": bool(density_speed),
             "source_count": bool(source_count),
+            "fsurv": bool(fsurv),
+            "split_a0": bool(split_a0),
             "pre_image_h": pre_image_h,
             "loss": float(parts["loss"]),
         }
@@ -1325,7 +1798,7 @@ def main() -> None:
             tie_c1=tie_c1,
             tie_s1=tie_s1,
             density_speed=density_speed,
-            source_count=source_count,
+            source_count=source_count, fsurv=fsurv, split_a0=split_a0, fit_sigma=fit_sigma,
         )
         sim = summarize_sim(
             p, tgt, seed=args.seed, dt=args.dt, curvature=curvature, n_rep=n_rep_plot,
@@ -1346,11 +1819,13 @@ def main() -> None:
         }
 
     plot_fit_comparison(tgt, sim, p, out_pdf, curvature=curvature)
-    hist_df = pd.DataFrame(bundle.get("history", []))
+    disk_pdf = plot_birth_disk(tgt, sim, run_dir, curvature=curvature, seed=args.seed)
+    hist_df =pd.DataFrame(bundle.get("history", []))
     if not hist_df.empty:
         hist_df.to_csv(out_hist, index=False)
     params_row = {
         "homeo": tgt.homeo_key,
+        "neuron_params_dir": str(agent2d_fast.NEURON_DIR),
         "regen": tgt.regen_key,
         "curvature": bool(curvature),
         "ito_drift": "c-D/r" if curvature else "flat",
@@ -1360,7 +1835,22 @@ def main() -> None:
         "tie_s1": bool(tie_s1),
         "density_speed": bool(density_speed),
         "source_count": bool(source_count),
+        "fsurv": bool(fsurv),
+        "split_a0": bool(split_a0),
+        "neurons": bool(args.neurons),
+        "fit_sigma": fit_sigma,
+        "n_stages": N_STAGES,
+        "niche": NICHE,
+        "gap_weight": GAP_WEIGHT,
+        "sim2d": SIM2D,
+        "n_target": float(N_TARGET) if N_TARGET is not None else Params().n_target,
+        "n_gap_r_data": tgt.n_gap_r,
+        "n_gap_r_sim": sim.n_gap_r / max(float(sim.n_rep), 1.0) * len(tgt.frames_r),
+        **{f"{k}_sim": v for k, v in sim.neurons.items()},
+        "loss_heldout_mean": bundle["meta"].get("loss_heldout_mean", float("nan")),
         "pre_image_h": pre_image_h,
+        "nll_mode": NLL_MODE,
+        "front_weight": FRONT_WEIGHT,
         "n_rep_data": tgt.n_rep,
         "n_rep_fit": n_rep_fit,
         "n_rep_plot": sim.n_rep,
@@ -1395,7 +1885,7 @@ def main() -> None:
     with open(out_meta, "w") as f:
         json.dump({k: v for k, v in bundle["meta"].items() if k != "history"}, f, indent=2, default=float)
     print("Best params:", params_row)
-    print("Wrote:", out_pdf, out_params)
+    print("Wrote:", out_pdf, disk_pdf, out_params)
 
 
 if __name__ == "__main__":
