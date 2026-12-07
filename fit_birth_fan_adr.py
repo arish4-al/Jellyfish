@@ -1588,8 +1588,9 @@ def main() -> None:
     ap.add_argument(
         "--alpha-start",
         type=float,
-        default=1.0,
-        help="With --niche: starting alpha_n when the warm-start CSV has none (or 0).",
+        default=None,
+        help="With --niche: starting alpha_n. Given explicitly, it overrides the warm-start CSV's alpha_n; "
+             "otherwise the CSV's value is used, or 1 when it has none.",
     )
     ap.add_argument(
         "--gap-weight",
@@ -1638,7 +1639,7 @@ def main() -> None:
         ap.error("--stages > 1 is not implemented for --neurons")
     N_STAGES = int(args.stages)
     NICHE = bool(args.niche)
-    ALPHA_START = float(args.alpha_start)
+    ALPHA_START = float(args.alpha_start) if args.alpha_start is not None else 1.0
     GAP_WEIGHT = float(args.gap_weight)
     if NICHE and args.neurons:
         ap.error("--niche is not implemented for --neurons")
@@ -1739,6 +1740,8 @@ def main() -> None:
     n_rep_fit = max(int(args.n_rep_fit), 1)
     n_rep_plot = max(int(tgt.n_rep), 1)
     param_keys = ("c", "c1", "k", "k1", "a0", "a0_1", "beta", "gamma", "D", "S0", "S1", "f_surv", "sigma", "n_stages", "alpha_n", "R_disk", "r_mouth")
+    if p0 is not None and NICHE and args.alpha_start is not None:
+        p0.alpha_n = float(args.alpha_start)  # explicit start overrides the warm-start CSV
     if p0 is not None and N_TARGET is not None:
         p0.n_target = float(N_TARGET)  # warm-start CSVs may lack it or carry another animal set's
     if args.eval_only:
